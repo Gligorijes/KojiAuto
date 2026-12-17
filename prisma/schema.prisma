@@ -1,0 +1,134 @@
+// KojiAuto schema
+// SQLite for local development. To move to PostgreSQL, change the provider to
+// "postgresql", point DATABASE_URL to your Postgres instance, switch the driver
+// adapter in src/lib/prisma.ts, and create a new migration. See README.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model CarModel {
+  id             String   @id @default(cuid())
+  make           String
+  model          String
+  generation     String
+  productionFrom Int
+  productionTo   Int
+  /// DEMO rows are fictional sample data. Never present them as real facts.
+  isDemo         Boolean  @default(false)
+  /// Required for real facts by application validation; DEMO rows use reserved example.invalid URLs.
+  sourceUrl      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  variants    Variant[]
+  knownIssues KnownIssue[]
+
+  @@unique([make, model, generation])
+}
+
+model Variant {
+  id                String   @id @default(cuid())
+  carModelId        String
+  carModel          CarModel @relation(fields: [carModelId], references: [id], onDelete: Cascade)
+  /// Engine designation, e.g. "1.6 TDI" or "2.0d (320d)".
+  engine            String
+  /// Stable code: petrol | diesel | hybrid | lpg | electric
+  fuel              String
+  hp                Int
+  /// Stable code: manual | automatic
+  gearbox           String
+  /// Stable code: hatchback | sedan | wagon | suv | mpv | coupe
+  body              String
+  weightKg          Int
+  zeroTo100Sec      Float
+  /// Combined consumption in l/100 km (for electric variants, kWh/100 km).
+  consumptionL100km Float
+  /// Euro NCAP star rating, 0-5 (0 = not rated).
+  safetyRating      Int
+  /// Semicolon-separated list of equipment items, e.g. "Klima uređaj; Tempomat".
+  equipment         String
+  isDemo            Boolean  @default(false)
+  sourceUrl         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  prices      Price[]
+  reviews     Review[]
+  knownIssues KnownIssue[]
+
+  @@unique([carModelId, engine, fuel, gearbox, hp])
+  @@index([fuel, gearbox, body])
+}
+
+model KnownIssue {
+  id                     String   @id @default(cuid())
+  carModelId             String
+  carModel               CarModel @relation(fields: [carModelId], references: [id], onDelete: Cascade)
+  /// Optional: when set, the issue applies only to this variant (engine/gearbox specific).
+  variantId              String?
+  variant                Variant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  title                  String
+  description            String
+  /// Stable code: low | medium | high
+  severity               String
+  estimatedRepairCostEur Int
+  sourceUrl              String
+  isDemo                 Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([carModelId])
+  @@index([variantId])
+}
+
+model Review {
+  id                String   @id @default(cuid())
+  variantId         String
+  variant           Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  author            String
+  /// Ratings are integers from 1 to 5; for every rating, 5 is the best result.
+  /// runningCosts: 5 = very low running costs, 1 = very high running costs.
+  reliability       Int
+  runningCosts      Int
+  comfort           Int
+  performance       Int
+  partsAvailability Int
+  text              String
+  /// Owner's mileage in kilometres at the time of writing.
+  mileage           Int
+  monthsOwned       Int
+  approved          Boolean  @default(false)
+  isDemo            Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([variantId, approved])
+}
+
+model Price {
+  id         String   @id @default(cuid())
+  variantId  String
+  variant    Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  modelYear  Int
+  /// All amounts in EUR. medianEur is the reference price used for budget filtering.
+  minEur     Int
+  medianEur  Int
+  maxEur     Int
+  adsCount   Int
+  /// Where the price snapshot comes from, e.g. "Ručni unos" or "CSV uvoz".
+  source     String
+  sourceUrl  String?
+  /// Date the price snapshot was collected. Older than 30 days is treated as outdated.
+  date       DateTime
+  isDemo     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([variantId, modelYear, date])
+}
