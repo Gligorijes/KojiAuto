@@ -14,6 +14,7 @@ export type CarModelFormInitial = {
   productionFrom: number;
   productionTo: number;
   sourceUrl: string | null;
+  sourceCheckedAt?: string | null;
 };
 
 export function CarModelForm({
@@ -21,11 +22,13 @@ export function CarModelForm({
   carId,
   initial,
   isDemo = false,
+  defaultSourceCheckedDate = "",
 }: {
   mode: "create" | "edit";
   carId?: string;
   initial?: CarModelFormInitial;
   isDemo?: boolean;
+  defaultSourceCheckedDate?: string;
 }) {
   const [state, formAction] = useActionState(
     mode === "create" ? createCarModelAction : updateCarModelAction,
@@ -115,7 +118,22 @@ export function CarModelForm({
               ? "DEMO model: izvor nije obavezan. Izmene ovog modela ostaju označene kao DEMO."
               : "Obavezno za stvarne podatke — npr. zvanična specifikacija ili katalog proizvođača."
           }
-          className="sm:col-span-2"
+        />
+        <Field
+          name="sourceCheckedAt"
+          label="Datum provere izvora"
+          type="date"
+          required={!isDemo}
+          defaultValue={val(
+            "sourceCheckedAt",
+            initial?.sourceCheckedAt ?? (isDemo ? "" : defaultSourceCheckedDate),
+          )}
+          error={errors.sourceCheckedAt}
+          hint={
+            isDemo
+              ? "Opciono za DEMO model."
+              : "Kada je izvor poslednji put proveren? Prikazuje se na stranici automobila."
+          }
         />
       </div>
 

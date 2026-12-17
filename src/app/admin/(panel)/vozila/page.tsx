@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DemoBadge } from "@/components/Badges";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/form/styles";
 import { ISSUE_FORMS, REVIEW_FORMS, plural } from "@/lib/format";
+import { requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
@@ -10,6 +11,8 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminCarsPage() {
+  await requirePermission("cars");
+
   const cars = await prisma.carModel.findMany({
     include: {
       _count: { select: { variants: true, knownIssues: true } },

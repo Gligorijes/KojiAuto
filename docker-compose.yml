@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # SQLite baza se čuva u named volume-u /app/data (preživljava rebuild).
+      DATABASE_URL: "file:/app/data/koji.db"
+      ADMIN_EMAIL: "admin@koji-auto.local"
+      # OBAVEZNO promenite pre javnog deploya:
+      ADMIN_PASSWORD: "promeni-me-pre-deploya"
+      ADMIN_SESSION_SECRET: "promeni-me-dugi-tajni-niz-za-sesije"
+      APP_URL: "http://localhost:3000"
+      # Opciono za stvarno slanje emailova:
+      # RESEND_API_KEY: "re_..."
+      # EMAIL_FROM: "KojiAuto <no-reply@vasa-domena.rs>"
+      # Opciono za zakazanu proveru sačuvanih pretraga:
+      # CRON_SECRET: "dugi-slucajni-niz"
+    volumes:
+      - koji-data:/app/data
+      # Fotografije osvrta (upload) preživljavaju rebuild:
+      - koji-uploads:/app/public/uploads
+
+volumes:
+  koji-data:
+  koji-uploads:

@@ -7,7 +7,7 @@ export default function NotFound() {
   return (
     <div className="min-h-screen">
       <SiteHeader />
-      <main className="mx-auto max-w-2xl px-5 pt-16 text-center sm:px-8">
+      <main id="sadrzaj" className="mx-auto max-w-2xl px-5 pt-16 text-center sm:px-8">
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-moss">Greška 404</p>
         <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl">
           Stranica nije pronađena

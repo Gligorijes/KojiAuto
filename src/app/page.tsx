@@ -1,9 +1,14 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/form/styles";
 import { RankedCarCard } from "@/components/RankedCarCard";
+import { SaveSearchForm } from "@/components/SaveSearchForm";
 import { SearchFilters } from "@/components/SearchFilters";
+import { ShareButton } from "@/components/ShareButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { prisma } from "@/lib/prisma";
+import { queryFromFilters } from "@/lib/saved-searches";
 import { CAR_FORMS, plural } from "@/lib/format";
 import { styleDescriptions, styleLabels, scoreComponentLabels } from "@/lib/labels";
 import { collectAvailableYears, searchCars } from "@/lib/ranking";
@@ -34,6 +39,27 @@ export default async function HomePage({
   const now = new Date();
   const { results } = searchCars(catalog, filters, now);
   const availableYears = collectAvailableYears(catalog);
+  const query = queryFromFilters(filters);
+
+  // Privacy-friendly analytics: only filter values and result count, no IP, cookies or user ids.
+  after(async () => {
+    try {
+      await prisma.searchLog.create({
+        data: {
+          style: filters.style,
+          maxBudget: filters.maxBudget ?? null,
+          maxHp: filters.maxHp ?? null,
+          fuel: filters.fuel ?? null,
+          gearbox: filters.gearbox ?? null,
+          body: filters.body ?? null,
+          minYear: filters.minYear ?? null,
+          resultCount: results.length,
+        },
+      });
+    } catch (error) {
+      console.error("Statistika pretrage nije upisana:", error);
+    }
+  });
 
   const variantCount = catalog.reduce((sum, car) => sum + car.variants.length, 0);
   const approvedReviewCount = catalog.reduce(
@@ -45,7 +71,7 @@ export default async function HomePage({
     <div className="min-h-screen">
       <SiteHeader />
 
-      <main>
+      <main id="sadrzaj">
         <section className="relative overflow-hidden border-b border-line/60">
           <div
             aria-hidden
@@ -120,6 +146,12 @@ export default async function HomePage({
                 {styleDescriptions[filters.style]} Za svaku varijantu je izabrano najnovije godište
                 koje zadovoljava filtere.
               </p>
+              {results.length > 0 ? (
+                <div className="mt-4 flex flex-wrap items-start gap-2">
+                  <SaveSearchForm query={query} resultCount={results.length} />
+                  <ShareButton label="Podeli pretragu" />
+                </div>
+              ) : null}
             </div>
             {hasActiveHardFilters(filters) ? (
               <Link href="/#rezultati" className={`${secondaryButtonClass} shrink-0`}>
@@ -128,8 +160,21 @@ export default async function HomePage({
             ) : null}
           </div>
 
+          <div className="sticky top-16 z-20 -mx-5 mt-5 border-y border-line/70 bg-paper/95 px-5 py-2 backdrop-blur sm:-mx-8 sm:px-8 lg:hidden">
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="text-muted">
+                <strong className="font-semibold text-ink">{results.length}</strong>{" "}
+                {plural(results.length, { one: "rezultat", few: "rezultata", many: "rezultata" })} ·{" "}
+                {styleLabels[filters.style]}
+              </span>
+              <Link href="#pretraga" className="font-semibold text-moss">
+                Izmeni filtere ↑
+              </Link>
+            </div>
+          </div>
+
           {results.length > 0 ? (
-            <div className="mt-6 space-y-5">
+            <div className="mt-5 space-y-5">
               {results.map((result) => (
                 <RankedCarCard
                   key={`${result.variant.id}:${result.selectedYear}`}
@@ -234,7 +279,8 @@ export default async function HomePage({
                 Pouzdanost zavisi od ozbiljnosti i cene poznatih kvarova. Troškovi vožnje dolaze iz
                 potrošnje i faktora goriva. Bezbednost i oprema kombinuju zvezdice i broj stavki
                 opreme. Performanse čine odnos snaga/masa i 0–100 km/h. Vrednost za novac poredi
-                ono što auto nudi sa cenom u odnosu na ostale automobile u rezultatima.
+                ono što auto nudi sa cenom u odnosu na sve automobile u bazi — najbolji odnos
+                koristi i cene nosi ocenu 100, bez obzira na to koje ste filtere izabrali.
               </p>
             </div>
           </div>

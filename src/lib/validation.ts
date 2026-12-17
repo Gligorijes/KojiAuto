@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { BODIES, FUELS, GEARBOXES, SEVERITIES } from "./domain";
+import {
+  ADMIN_ROLES,
+  BODIES,
+  CORRECTION_FIELDS,
+  FUELS,
+  GEARBOXES,
+  REVIEW_REPORT_REASONS,
+  SEVERITIES,
+} from "./domain";
 
 /**
  * Zod schemas for all user/admin inputs. Shared by the seed script now and by
@@ -43,6 +51,9 @@ export const carModelInputSchema = z
       .max(MAX_YEAR, "Završna godina je izvan dozvoljenog opsega."),
     isDemo: z.boolean("Polje isDemo mora biti tačno ili netačno.").default(false),
     sourceUrl: optionalSourceUrlField,
+    sourceCheckedAt: z.coerce
+      .date("Datum provere izvora mora biti ispravan datum.")
+      .optional(),
   })
   .superRefine((value, ctx) => {
     if (value.productionTo < value.productionFrom) {
@@ -101,6 +112,9 @@ export const variantInputSchema = z
       .max(2000, "Spisak opreme može imati najviše 2000 znakova."),
     isDemo: z.boolean("Polje isDemo mora biti tačno ili netačno.").default(false),
     sourceUrl: optionalSourceUrlField,
+    sourceCheckedAt: z.coerce
+      .date("Datum provere izvora mora biti ispravan datum.")
+      .optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.isDemo && !value.sourceUrl) {
@@ -129,7 +143,15 @@ export const knownIssueInputSchema = z.object({
     .int("Procenjeni trošak mora biti ceo broj u evrima.")
     .min(0, "Trošak ne može biti negativan.")
     .max(100_000, "Trošak je previše velik."),
+  mileageRange: z
+    .string()
+    .trim()
+    .max(120, "Opis kilometraže može imati najviše 120 znakova.")
+    .optional(),
   sourceUrl: sourceUrlField,
+  sourceCheckedAt: z.coerce
+    .date("Datum provere izvora mora biti ispravan datum.")
+    .optional(),
   isDemo: z.boolean("Polje isDemo mora biti tačno ili netačno.").default(false),
 });
 
@@ -199,6 +221,7 @@ export const priceInputSchema = z
       .max(120, "Izvor cene može imati najviše 120 znakova."),
     sourceUrl: optionalSourceUrlField,
     date: z.coerce.date("Datum cene mora biti ispravan datum."),
+    region: z.string().trim().max(80, "Naziv regiona može imati najviše 80 znakova.").optional(),
     isDemo: z.boolean("Polje isDemo mora biti tačno ili netačno.").default(false),
   })
   .superRefine((value, ctx) => {
@@ -225,8 +248,65 @@ export const priceInputSchema = z
     }
   });
 
+const optionalTrimmed = z
+  .string()
+  .trim()
+  .max(600, "Polje može imati najviše 600 znakova.")
+  .optional();
+
+export const reviewExtraSchema = z.object({
+  email: z.email("Unesite ispravan email.").optional(),
+  repairDescription: optionalTrimmed,
+  repairCostEur: z
+    .number("Trošak popravke mora biti broj.")
+    .int("Trošak popravke mora biti ceo broj u evrima.")
+    .min(0, "Trošak popravke ne može biti negativan.")
+    .max(100_000, "Trošak popravke je previše velik.")
+    .optional(),
+});
+
+export const reviewReportSchema = z.object({
+  reason: z.enum(REVIEW_REPORT_REASONS, "Izaberite razlog prijave."),
+  note: z.string().trim().max(500, "Napomena može imati najviše 500 znakova.").optional(),
+});
+
+export const specCorrectionInputSchema = z.object({
+  field: z.enum(CORRECTION_FIELDS, "Izaberite polje koje predlažete."),
+  proposedValue: z
+    .string()
+    .trim()
+    .min(1, "Predložena vrednost je obavezna.")
+    .max(2000, "Predložena vrednost može imati najviše 2000 znakova."),
+  sourceUrl: sourceUrlField,
+  note: z.string().trim().max(500, "Napomena može imati najviše 500 znakova.").optional(),
+  email: z.email("Unesite ispravan email.").optional(),
+});
+
+export const adminUserCreateSchema = z.object({
+  email: z.email("Unesite ispravan email."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Ime može imati najmanje 2 znaka.")
+    .max(60, "Ime može imati najviše 60 znakova."),
+  role: z.enum(ADMIN_ROLES, "Izaberite dozvoljenu rolu."),
+  password: z
+    .string()
+    .min(8, "Lozinka mora imati najmanje 8 znakova.")
+    .max(200, "Lozinka može imati najviše 200 znakova."),
+});
+
+export const adminPasswordSchema = z
+  .string()
+  .min(8, "Lozinka mora imati najmanje 8 znakova.")
+  .max(200, "Lozinka može imati najviše 200 znakova.");
+
+export const savedSearchEmailSchema = z.email("Unesite ispravan email.");
+
 export type CarModelInput = z.infer<typeof carModelInputSchema>;
 export type VariantInput = z.infer<typeof variantInputSchema>;
 export type KnownIssueInput = z.infer<typeof knownIssueInputSchema>;
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 export type PriceInput = z.infer<typeof priceInputSchema>;
+export type SpecCorrectionInput = z.infer<typeof specCorrectionInputSchema>;
+export type AdminUserCreateInput = z.infer<typeof adminUserCreateSchema>;

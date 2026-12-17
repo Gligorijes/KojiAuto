@@ -2,24 +2,45 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { AdminPermission } from "@/lib/permissions";
 
-export function AdminNav({ pendingCount }: { pendingCount: number }) {
+type NavItem = {
+  href: string;
+  label: string;
+  exact?: boolean;
+  permission: AdminPermission;
+  badgeKey?: "osvrti" | "ispravke";
+};
+
+const ITEMS: NavItem[] = [
+  { href: "/admin", label: "Pregled", exact: true, permission: "dashboard" },
+  { href: "/admin/osvrti", label: "Osvrti", permission: "reviews", badgeKey: "osvrti" },
+  { href: "/admin/ispravke", label: "Ispravke", permission: "corrections", badgeKey: "ispravke" },
+  { href: "/admin/vozila", label: "Vozila", permission: "cars" },
+  { href: "/admin/cene", label: "Cene", permission: "prices" },
+  { href: "/admin/obavestenja", label: "Obaveštenja", permission: "outbox" },
+  { href: "/admin/nalozi", label: "Nalozi", permission: "users" },
+  { href: "/admin/revizija", label: "Revizija", permission: "audit" },
+];
+
+export function AdminNav({
+  permissions,
+  badges,
+}: {
+  permissions: AdminPermission[];
+  badges: { osvrti: number; ispravke: number };
+}) {
   const pathname = usePathname();
-
-  const items: Array<{ href: string; label: string; exact?: boolean; badge?: number }> = [
-    { href: "/admin", label: "Pregled", exact: true },
-    { href: "/admin/osvrti", label: "Osvrti", badge: pendingCount },
-    { href: "/admin/vozila", label: "Vozila" },
-    { href: "/admin/cene", label: "Cene" },
-  ];
+  const visibleItems = ITEMS.filter((item) => permissions.includes(item.permission));
 
   return (
     <nav aria-label="Administracija" className="border-t border-white/10">
       <ul className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pt-2 sm:px-8">
-        {items.map((item) => {
+        {visibleItems.map((item) => {
           const active = item.exact
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const badge = item.badgeKey ? badges[item.badgeKey] : 0;
 
           return (
             <li key={item.href}>
@@ -33,9 +54,9 @@ export function AdminNav({ pendingCount }: { pendingCount: number }) {
                 }`}
               >
                 {item.label}
-                {item.badge && item.badge > 0 ? (
+                {badge > 0 ? (
                   <span className="rounded-full bg-ember px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                    {item.badge}
+                    {badge}
                   </span>
                 ) : null}
               </Link>

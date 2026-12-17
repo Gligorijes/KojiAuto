@@ -105,17 +105,29 @@ export function ReviewForm({ variantId }: { variantId: string }) {
       {state.status === "error" ? <ActionMessage state={state} className="mb-5" /> : null}
 
       <div className="grid gap-5">
-        <Field
-          name="author"
-          label="Ime ili nadimak"
-          required
-          maxLength={60}
-          autoComplete="name"
-          placeholder="npr. Petar P."
-          defaultValue={values?.author ?? ""}
-          error={errors.author}
-          hint="Prikazuje se uz osvrt. Nemojte unositi broj telefona, adresu ili druge lične podatke."
-        />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field
+            name="author"
+            label="Ime ili nadimak"
+            required
+            maxLength={60}
+            autoComplete="name"
+            placeholder="npr. Petar P."
+            defaultValue={values?.author ?? ""}
+            error={errors.author}
+            hint="Prikazuje se uz osvrt. Nemojte unositi broj telefona, adresu ili druge lične podatke."
+          />
+          <Field
+            name="email"
+            label="Email (opciono)"
+            type="email"
+            autoComplete="email"
+            placeholder="npr. petar@example.com"
+            defaultValue={values?.email ?? ""}
+            error={errors.email}
+            hint="Za verifikaciju vlasnika i obaveštenje kada osvrt bude odobren. Ne prikazuje se javno."
+          />
+        </div>
 
         <fieldset>
           <legend className="text-sm font-semibold text-ink">Ocene</legend>
@@ -174,11 +186,66 @@ export function ReviewForm({ variantId }: { variantId: string }) {
             error={errors.monthsOwned}
           />
         </div>
+
+        <fieldset className="rounded-2xl border border-line/80 bg-paper/40 p-4">
+          <legend className="px-1 text-sm font-semibold text-ink">
+            Veća popravka ili kvar (opciono)
+          </legend>
+          <p className="text-xs leading-5 text-muted">
+            Ako ste imali značajniju popravku, podelite šta je urađeno i koliko je koštalo — to
+            pomaže drugim kupcima da predvide troškove.
+          </p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-[1.4fr_0.6fr]">
+            <TextareaField
+              name="repairDescription"
+              label="Opis popravke"
+              rows={2}
+              maxLength={600}
+              placeholder="npr. Zamena hladnjaka EGR ventila i čišćenje usisne grane."
+              defaultValue={values?.repairDescription ?? ""}
+              error={errors.repairDescription}
+            />
+            <Field
+              name="repairCostEur"
+              label="Trošak popravke (€)"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={100_000}
+              step={10}
+              placeholder="npr. 250"
+              defaultValue={values?.repairCostEur ?? ""}
+              error={errors.repairCostEur}
+            />
+          </div>
+        </fieldset>
+
+        <div>
+          <label htmlFor="review-photo" className="block text-sm font-semibold text-ink">
+            Fotografija (opciono)
+          </label>
+          <input
+            id="review-photo"
+            name="photo"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-invalid={errors.photo ? true : undefined}
+            aria-describedby="review-photo-hint"
+            className="mt-1.5 block w-full cursor-pointer rounded-xl border border-dashed border-line bg-paper/50 px-3.5 py-3 text-sm text-muted file:mr-3 file:rounded-full file:border-0 file:bg-forest file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-moss"
+          />
+          <p id="review-photo-hint" className="mt-1 text-xs leading-5 text-muted">
+            JPEG, PNG ili WebP, najviše 3 MB. Fotografija se prikazuje uz osvrt nakon odobrenja.
+            Izbegavajte dokumente i tablice sa ličnim podacima. Ako slanje prijavi grešku, izaberite
+            fotografiju ponovo.
+          </p>
+          {errors.photo ? <p className={errorClass}>{errors.photo}</p> : null}
+        </div>
       </div>
 
       <div className="mt-6 flex flex-col gap-3 border-t border-line/80 pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-md text-xs leading-5 text-muted">
-          Osvrt se objavljuje nakon odobrenja administratora. Do tada nije vidljiv na sajtu.
+          Osvrt se objavljuje nakon odobrenja administratora. Ako ostavite email, poslaćemo vam
+          link za verifikaciju vlasnika i obaveštenje kada osvrt bude odobren.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Link href={`/automobili/${variantId}`} className={secondaryButtonClass}>
@@ -189,7 +256,7 @@ export function ReviewForm({ variantId }: { variantId: string }) {
       </div>
       {pending ? (
         <p className="mt-3 text-xs text-muted" role="status">
-          Osvrt se šalje…
+          Osvrt se šalje… (fotografija može produžiti slanje)
         </p>
       ) : null}
     </form>

@@ -17,9 +17,11 @@ const SEVERITIES: Severity[] = ["low", "medium", "high"];
 export function KnownIssueForm({
   carModelId,
   variants,
+  defaultSourceCheckedDate,
 }: {
   carModelId: string;
   variants: Array<{ id: string; label: string }>;
+  defaultSourceCheckedDate: string;
 }) {
   const [state, formAction] = useActionState(createKnownIssueAction, INITIAL_ACTION_STATE);
   const formKey = useResetKeyOnError(state);
@@ -85,6 +87,25 @@ export function KnownIssueForm({
             </option>
           ))}
         </SelectField>
+        <Field
+          name="mileageRange"
+          label="Tipična kilometraža pojave (opciono)"
+          type="text"
+          maxLength={120}
+          placeholder="npr. 150.000–220.000 km"
+          defaultValue={val("mileageRange", "")}
+          error={errors.mileageRange}
+          hint="Kada se kvar najčešće javlja. Koristi se u checklisti za pregled polovnjaka."
+          className="sm:col-span-2 lg:col-span-2"
+        />
+        <Field
+          name="sourceCheckedAt"
+          label="Datum provere izvora"
+          type="date"
+          required
+          defaultValue={val("sourceCheckedAt", defaultSourceCheckedDate)}
+          error={errors.sourceCheckedAt}
+        />
         <TextareaField
           name="description"
           label="Opis kvara"

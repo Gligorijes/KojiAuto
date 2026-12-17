@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { deletePriceAction } from "@/actions/admin-prices";
-import { CsvImportForm } from "@/components/admin/CsvImportForm";
+import { CsvImportWizard } from "@/components/admin/CsvImportWizard";
 import { PriceForm } from "@/components/admin/PriceForm";
 import { DemoBadge, OutdatedBadge } from "@/components/Badges";
 import { dangerButtonClass } from "@/components/form/styles";
+import { requirePermission } from "@/lib/auth";
 import { formatDate, formatEur, plural } from "@/lib/format";
 import { todayInputValue } from "@/lib/forms";
 import { fuelLabel, gearboxLabel } from "@/lib/labels";
@@ -16,6 +17,8 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPricesPage() {
+  await requirePermission("prices");
+
   const [variants, recentPrices] = await Promise.all([
     prisma.variant.findMany({
       include: {
@@ -23,6 +26,7 @@ export default async function AdminPricesPage() {
       },
     }),
     prisma.price.findMany({
+      where: { deletedAt: null },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: 50,
       include: {
@@ -84,11 +88,12 @@ export default async function AdminPricesPage() {
             Uvezi više cena odjednom
           </h2>
           <p className="mt-1.5 text-sm leading-6 text-muted">
-            Pripremite CSV sa zaglavljem i jednim redom po ceni. Uvoz je sve-ili-ništa: ako bilo
-            koji red sadrži grešku, nijedna cena iz tog fajla neće biti upisana.
+            Izaberite CSV fajl, proverite mapiranje kolona i pregled prvih redova, pa potvrdite
+            uvoz. Uvoz je sve-ili-ništa: ako bilo koji red sadrži grešku, nijedna cena iz tog fajla
+            neće biti upisana.
           </p>
 
-          <CsvImportForm />
+          <CsvImportWizard />
 
           <div className="mt-5 border-t border-line/80 pt-4 text-xs leading-5 text-muted">
             <p className="font-semibold text-ink">Obavezne kolone (prvi red je zaglavlje):</p>
@@ -118,8 +123,13 @@ export default async function AdminPricesPage() {
               <li>
                 <code className="text-ink">date</code> — datum u formatu YYYY-MM-DD, ne u budućnosti
               </li>
+              <li>
+                <code className="text-ink">region</code> — opciono: region ili grad za koji cena
+                važi (npr. Beograd)
+              </li>
             </ul>
             <p className="mt-3">
+              Nazivi kolona ne moraju biti identični — u čarobnjaku ih možete povezati ručno.
               Razdvajač može biti zapeta (,) ili tačka-zarez (;). Polja koja sadrže razdvajač
               stavite pod navodnike. Brojeve pišite bez razdvajača hiljada (npr. 12500).
             </p>
@@ -195,7 +205,10 @@ export default async function AdminPricesPage() {
                       {plural(price.adsCount, { one: "oglas", few: "oglasa", many: "oglasa" })}
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                      <span>Izvor: {price.source}</span>
+                      <span>
+                        Izvor: {price.source}
+                        {price.region ? ` · ${price.region}` : ""}
+                      </span>
                       <span>Datum: {formatDate(price.date)}</span>
                       {outdated ? <OutdatedBadge ageDays={ageDays} /> : null}
                       {!price.isDemo && price.sourceUrl ? (

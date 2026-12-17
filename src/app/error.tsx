@@ -16,7 +16,7 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-5 py-12">
+    <main id="sadrzaj" className="flex min-h-screen items-center justify-center px-5 py-12">
       <div className="w-full max-w-md rounded-[28px] border border-line bg-surface p-6 text-center sm:p-8">
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ember">
           Nešto je pošlo naopako
@@ -37,6 +37,6 @@ export default function GlobalError({
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

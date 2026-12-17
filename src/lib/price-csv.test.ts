@@ -107,6 +107,40 @@ describe("CSV uvoz cena", () => {
     expect(result.errors[0]).toContain("sourceUrl");
   });
 
+  it("podržava eksplicitno mapiranje kolona i opcioni region", () => {
+    const custom = [
+      "sifra,god,min,med,max,oglasi,izvor,url,datum,grad",
+      'v1,2018,10000,11500,13000,12,"Ručni unos",https://example.com/x,2026-12-10,"Novi Sad"',
+    ].join("\n");
+    const mapping = {
+      variantId: "sifra",
+      modelYear: "god",
+      minEur: "min",
+      medianEur: "med",
+      maxEur: "max",
+      adsCount: "oglasi",
+      source: "izvor",
+      sourceUrl: "url",
+      date: "datum",
+      region: "grad",
+    };
+    const result = parsePriceCsv(custom, variants, NOW, mapping);
+    expect(result.errors).toEqual([]);
+    expect(result.rows[0]).toMatchObject({
+      variantId: "v1",
+      modelYear: 2018,
+      source: "Ručni unos",
+      region: "Novi Sad",
+    });
+
+    const incomplete = parsePriceCsv(custom, variants, NOW, { ...mapping, date: "" });
+    expect(incomplete.rows).toEqual([]);
+    expect(incomplete.errors.some((error) => error.includes("nije mapirana"))).toBe(true);
+
+    const wrongSource = parsePriceCsv(custom, variants, NOW, { ...mapping, date: "nepostojeca" });
+    expect(wrongSource.errors.some((error) => error.includes("ne postoji u zaglavlju"))).toBe(true);
+  });
+
   it("zahteva ispravan broj i datum i podržava navodnike u izvoru", () => {
     const quoted = parsePriceCsv(
       csv('v1,2018,10000,11500,13000,12,"Ručni unos, ""novo""",https://example.com/x,2026-12-10'),

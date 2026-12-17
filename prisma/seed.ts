@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { hashPassword } from "../src/lib/auth-token";
 import { prisma } from "../src/lib/prisma";
 import { prepareDemoData } from "./demo-data";
 
@@ -37,13 +38,35 @@ async function main(): Promise<void> {
     },
   );
 
+  const adminEmail = (process.env.ADMIN_EMAIL ?? "admin@koji-auto.local").trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD ?? "kojiauto-admin";
+
   await prisma.$transaction(
     async (tx) => {
+      await tx.helpfulVote.deleteMany();
+      await tx.reviewReport.deleteMany();
+      await tx.specCorrection.deleteMany();
       await tx.review.deleteMany();
       await tx.price.deleteMany();
       await tx.knownIssue.deleteMany();
       await tx.variant.deleteMany();
       await tx.carModel.deleteMany();
+      await tx.savedSearch.deleteMany();
+      await tx.emailOutbox.deleteMany();
+      await tx.auditLog.deleteMany();
+      await tx.searchLog.deleteMany();
+      await tx.adminUser.deleteMany();
+
+      await tx.adminUser.create({
+        data: {
+          email: adminEmail,
+          name: "Glavni administrator",
+          passwordHash: hashPassword(adminPassword),
+          role: "admin",
+          active: true,
+          totpEnabled: false,
+        },
+      });
 
       for (const car of prepared) {
         const createdModel = await tx.carModel.create({ data: car.data });
@@ -88,6 +111,7 @@ async function main(): Promise<void> {
   console.log(
     `Osvrta: ${totals.reviews} (${totals.approvedReviews} odobrenih, ${totals.pendingReviews} na čekanju)`,
   );
+  console.log(`Admin nalog: ${adminEmail} (lozinka iz ADMIN_PASSWORD, 2FA isključen)`);
 }
 
 main()

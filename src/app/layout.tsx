@@ -24,6 +24,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="sr-Latn" data-scroll-behavior="smooth">
       <body>
+        <a
+          href="#sadrzaj"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-forest focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        >
+          Preskoči na sadržaj
+        </a>
         {children}
         <CompareBar />
       </body>

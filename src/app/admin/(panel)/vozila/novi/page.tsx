@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CarModelForm } from "@/components/admin/CarModelForm";
+import { requirePermission } from "@/lib/auth";
+import { todayInputValue } from "@/lib/forms";
 
 export const metadata: Metadata = {
   title: "Novo vozilo — administracija",
 };
 
-export default function NewCarPage() {
+export default async function NewCarPage() {
+  await requirePermission("cars");
   return (
     <div className="space-y-6">
       <div>
@@ -34,7 +37,7 @@ export default function NewCarPage() {
         dokumentuje podatke.
       </div>
 
-      <CarModelForm mode="create" />
+      <CarModelForm mode="create" defaultSourceCheckedDate={todayInputValue(new Date())} />
     </div>
   );
 }

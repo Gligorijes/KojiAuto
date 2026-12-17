@@ -11,6 +11,8 @@ export type ActionState = {
   values?: Record<string, string>;
   /** General list of errors (e.g. CSV import rows). */
   errors?: string[];
+  /** Optional follow-up links (e.g. manage a saved search). */
+  links?: Array<{ href: string; label: string }>;
 };
 
 export const INITIAL_ACTION_STATE: ActionState = { status: "idle" };
@@ -22,6 +24,14 @@ export function errorState(
   return { status: "error", message, ...options };
 }
 
-export function successState(message: string, errors?: string[]): ActionState {
-  return { status: "success", message, ...(errors ? { errors } : {}) };
+export function successState(
+  message: string,
+  options: { errors?: string[]; links?: Array<{ href: string; label: string }> } = {},
+): ActionState {
+  return {
+    status: "success",
+    message,
+    ...(options.errors ? { errors: options.errors } : {}),
+    ...(options.links ? { links: options.links } : {}),
+  };
 }

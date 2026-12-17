@@ -2,7 +2,7 @@
 
 Web app that helps used-car buyers in Serbia choose a car. All user-facing text is in Serbian (Latin script), prices are in EUR, and the layout is mobile-first.
 
-All five phases are implemented: database + DEMO data, filtering and ranking, public pages with comparison, user reviews with admin moderation, and manual/CSV price management.
+Implemented end to end: database + DEMO data, filtering and ranking, public pages with comparison, owner reviews with moderation and verification, a role-based admin panel, manual/CSV/API price management, saved-search notifications, printable inspection reports, 2FA, audit log, E2E tests and deployment helpers.
 
 ## Tech stack
 
@@ -13,69 +13,74 @@ All five phases are implemented: database + DEMO data, filtering and ranking, pu
 | Database | Prisma 7 + SQLite (`better-sqlite3` driver adapter) |
 | Styling | Tailwind CSS 4 |
 | Validation | Zod 4 |
-| Tests | Vitest 5 |
+| Passwords / 2FA | Node `scrypt`, HMAC-signed session cookie, TOTP (RFC 6238), `qrcode` for the setup QR |
+| Tests | Vitest 5 (unit) + Playwright (E2E) + GitHub Actions CI |
 
 ## Requirements
 
 - Node.js 22.12+ (Node 24 recommended; verified on Node 24.18)
 - npm
+- Optional: Docker 29+ for the container setup
+- Optional: Playwright browsers (`npx playwright install chromium`) for E2E
 
 ## Run locally
 
 ```bash
 npm install          # installs dependencies and runs `prisma generate`
-npm run db:setup     # applies the migration and loads the DEMO dataset
+npm run db:setup     # applies migrations and loads the DEMO dataset + default admin
 npm run dev          # http://localhost:3000
 ```
 
-`.env` is already included locally with `DATABASE_URL="file:./prisma/dev.db"` and development admin credentials. On a fresh clone, copy `.env.example` to `.env` first.
+`.env` is already included locally. On a fresh clone, copy `.env.example` to `.env` first.
 
 ### Admin panel
 
-- URL: `http://localhost:3000/admin/prijava` (also linked as „Administracija“ in the footer)
-- Development password: `kojiauto-admin` (from `.env.example` / local `.env`)
-- Session: signed HttpOnly cookie, valid for 12 hours
-- Change `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` before any public deployment. In production (`NODE_ENV=production`) the cookie is marked `Secure`, so serve the app over HTTPS. Use `npm run dev` when testing the admin panel locally over HTTP.
+- URL: `http://localhost:3000/admin/prijava` (linked as „Administracija“ in the footer)
+- Development login: `admin@koji-auto.local` / `kojiauto-admin` (from `.env.example` and local `.env`)
+- The default admin account is (re)created by `npm run db:seed` from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+- Change `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, and ideally the admin email before any public deployment.
+- Sessions: HMAC-signed HttpOnly cookie (12h) tied to a `sessionVersion`; changing a password, role/deactivation or resetting 2FA invalidates existing sessions. In production the cookie is `Secure`, so use HTTPS. Use `npm run dev` when testing locally over HTTP.
 
-Admin features:
+#### Roles and permissions
 
-- **Pregled** — counts, outdated prices, pending reviews and quick links.
-- **Osvrti** — approve pending reviews, move approved reviews back to pending, or delete them.
-- **Vozila** — edit DEMO models/variants (they stay marked DEMO), create a new real model with a required source URL, add/edit/delete real variants, and add/delete real known issues (with a required source URL, either generation-wide or for one variant).
-- **Cene** — enter a price snapshot manually or import CSV; list recent prices with dates/outdated badges; delete real (non-DEMO) prices.
-
-### Scripts
-
-| Command | What it does |
+| Role | Can use |
 | --- | --- |
-| `npm run dev` | Start the Next.js dev server |
-| `npm run build` / `npm start` | Production build / start |
-| `npm run typecheck` | TypeScript check (`tsc --noEmit`) |
-| `npm test` / `npm run test:watch` | Run Vitest once / in watch mode |
-| `npm run db:setup` | Apply migrations and seed DEMO data (fresh setup) |
-| `npm run db:migrate` | Create/apply a migration in development |
-| `npm run db:seed` | **Reset all tables** and load DEMO data |
-| `npm run db:reset` | Reset migrations and re-seed the database |
-| `npm run db:studio` | Open Prisma Studio |
-| `npm run db:generate` | Regenerate the Prisma client into `src/generated/prisma` |
+| `admin` (Glavni administrator) | Everything: reviews, corrections, cars/variants/issues, prices/CSV, outbox, admin accounts, audit log |
+| `editor` (Urednik vozila i cena) | Dashboard, cars/variants/issues, spec corrections, prices/CSV, outbox & saved-search checks |
+| `moderator` (Moderator osvrta) | Dashboard, review moderation, reports |
+
+- `/admin/profil` — change own password, enable/disable TOTP 2FA (QR + manual secret + verification code).
+- `/admin/nalozi` — admin only: create accounts with roles, activate/deactivate, reset password, reset 2FA, delete accounts. You cannot deactivate/delete yourself or the last active admin.
+- Login protection: 5 failed attempts lock the account for 15 minutes (stored in DB; `failedLoginAttempts`, `lockedUntil`). Unknown emails still run a dummy scrypt check to reduce timing leaks. Scrypt password hashes use a random salt per password.
+- Every important admin action is written to `AuditLog` and visible at `/admin/revizija` (actor, action, entity, summary, optional JSON details).
+- Reviews and real prices use **soft delete** (`deletedAt`): hidden from the app/admin lists, kept in the database and audit trail.
+
+#### Admin areas
+
+- **Pregled** (`/admin`) — counts, pending reviews/corrections, active saved searches, failed emails, quick links filtered by role, and privacy-friendly search analytics for the last 30 days (only filter values + result count are logged; no IPs/cookies/user ids).
+- **Osvrti** (`/admin/osvrti`) — open reports, pending reviews, approved reviews; shows verified-owner badge, private email, repair info, photo, helpful vote count; approve, move back to pending, resolve reports, soft delete.
+- **Ispravke** (`/admin/ispravke`) — user-submitted spec corrections with source links; approve (applies value immediately, sets `sourceUrl` + `sourceCheckedAt`) or reject. Decisions are audited.
+- **Vozila** (`/admin/vozila`) — edit DEMO models/variants/issues (they stay DEMO); create real models, add/edit/delete real variants and real known issues (with source URL, source-checked date, optional mileage range).
+- **Cene** (`/admin/cene`) — manual price entry, CSV wizard (upload → column mapping → preview → confirm, all-or-nothing), recent price list with dates/outdated badges/region, soft delete of real prices.
+- **Obaveštenja** (`/admin/obavestenja`) — saved searches table, manual “check now” button and email outbox with statuses (`sent`, `logged`, `failed`), content preview and retry.
+- **Nalozi**, **Revizija**, **Profil** — see above.
 
 ## Features
 
 ### Search, filters and ranking
 
-The home page (`/`) shows a GET form with these filters (URL query params in parentheses):
+Home page (`/`) GET form filters (URL query params in parentheses):
 
-- style (`stil`): `best_buy`, `sporty`, `family`, `city`, `economical` — default `best_buy`
-- max budget in EUR (`budzet`)
-- max power in hp (`maxks`)
+- style (`stil`): `best_buy`, `sporty`, `family`, `city`, `economical` (default `best_buy`)
+- max budget in EUR (`budzet`), max power in hp (`maxks`)
 - fuel (`gorivo`): `petrol`, `diesel`, `hybrid`, `lpg`, `electric`
 - gearbox (`menjac`): `manual`, `automatic`
 - body (`karoserija`): `hatchback`, `sedan`, `wagon`, `suv`, `mpv`, `coupe`
 - minimum model year (`od`)
 
-Hard filters are applied first. For every remaining variant, the app takes the latest price snapshot per model year, keeps years `>= od` whose **median** price is `<= budzet`, and selects the **newest** eligible model year. One candidate per variant is then ranked.
+Hard filters are applied first. For each remaining variant, the app takes the latest price snapshot per model year, keeps years `>= od` whose **median** price is `<= budzet`, and selects the **newest** eligible model year. One candidate per variant is ranked. A sticky summary bar on mobile shows the result count/active style and links back to the filters.
 
-Ranking weights live in one file: `src/lib/ranking-config.ts`.
+Ranking weights live in **one file**: `src/lib/ranking-config.ts`.
 
 | Component | Best buy | Sporty | Family (proposed) | City (proposed) | Economical (proposed) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -87,169 +92,207 @@ Ranking weights live in one file: `src/lib/ranking-config.ts`.
 | Performance | 0 | 35 | 0 | 0 | 0 |
 | Comfort | 0 | 0 | 20 | 15 | 0 |
 
-How the 0–100 components are computed (all thresholds are in `RANKING_PARAMS` in the same config file):
+Component formulas (all parameters in `RANKING_PARAMS` in the same config file):
 
-- **Reliability**: starts at 100 and subtracts severity penalties (low 8, medium 18, high 32) plus 1 point per 50 EUR of estimated repair cost (capped at 20) for every known issue that applies to the variant (generation-wide + variant-specific).
-- **Running costs**: consumption × relative fuel cost factor (petrol 1, diesel 0.9, hybrid 0.85, LPG 0.7, electric 0.25), normalised between cost proxies 3.0 (100 points) and 8.0 (0 points). This is a transparent heuristic, not live fuel prices.
-- **Safety & equipment**: 60% Euro NCAP stars (0–5) + 40% equipment count (6 equipment items saturate the score).
-- **Performance**: 55% power-to-weight (55 to 160 hp/t) + 45% 0–100 km/h (14 s to 5.5 s).
-- **Owner rating**: Bayesian weighted average on the 1–5 scale — prior 3.5, confidence count 5. With few reviews the score is pulled toward 3.5, so a car with a couple of perfect reviews does not beat a car with many good reviews. Below 5 approved reviews the UI shows **„Malo podataka“**.
-- **Comfort**: the same Bayesian estimate applied to the comfort rating only.
-- **Value for money**: benefit-per-euro relative to the other cars in the current result set (or comparison set). Benefit = 20% model year (2010–2022 scale), 25% safety & equipment, 20% performance, 20% running costs, 15% reliability. The best ratio gets 100; others scale proportionally.
+- **Reliability**: starts at 100, subtracts severity penalties (low 8, medium 18, high 32) plus 1 point per 50 EUR of estimated repair cost (capped at 20) for every known issue applicable to the variant (generation-wide + variant-specific).
+- **Running costs**: consumption × relative fuel cost factor (petrol 1, diesel 0.9, hybrid 0.85, LPG 0.7, electric 0.25), normalised between cost proxies 3.0 (100 pts) and 8.0 (0 pts). Transparent heuristic, not live fuel prices.
+- **Safety & equipment**: 60% Euro NCAP stars (0–5) + 40% equipment count (6 items saturate).
+- **Performance**: 55% power-to-weight (55–160 hp/t) + 45% 0–100 km/h (14 s to 5.5 s).
+- **Owner rating**: Bayesian weighted average (prior 3.5, confidence count 5). Few reviews pull toward 3.5; under 5 approved reviews the UI shows **„Malo podataka“** and reasons include the low-data caveat.
+- **Comfort**: same Bayesian estimate for the comfort rating only.
+- **Value for money**: benefit-per-euro relative to the **entire catalog** (`buildValueBenchmark`), not just the filtered result set. The best ratio in the catalog gets 100; scores are identical on the home list, detail page and compare page. Benefit = 20% model year (2010–2022 scale), 25% safety & equipment, 20% performance, 20% running costs, 15% reliability.
 
-Every ranked result carries reasons generated from the selected style's weighted contributions: **two pros**, **two cons** (including the „Malo podataka“ caveat when reviews are scarce) and up to three **typical known issues** sorted by severity and repair cost. On the detail page, value for money is relative to the car itself, which is explained in the UI.
-
-Price snapshots older than 30 days are marked **„Zastarelo“** on result cards, the detail page, the compare page and in the admin list. Every displayed price shows its date.
+Every ranked result has two pros, two cons (with the „Malo podataka“ caveat when relevant) and up to three typical known issues sorted by severity/repair cost. Prices older than 30 days are marked **„Zastarelo“** everywhere.
 
 ### Pages
 
-- `/` — hero, DEMO notice, filters, ranked results, ranking explanation.
-- `/automobili/[variantId]?godiste=YYYY&stil=...` — detail page: year selector, price card, score breakdown for every style, pros/cons, specs, equipment, known issues with sources, price history with dates/outdated badges, owner rating summary and approved reviews.
-- `/automobili/[variantId]/osvrt` — add-review form for a specific variant.
-- `/poredjenje?auta=variantId:year,variantId:year&stil=...` — side-by-side comparison of 2–3 cars. Select cars with „Dodaj u poređenje“ on result cards/detail pages (stored in `localStorage`, max 3); a floating bar links here.
-- `/admin/prijava` and `/admin/*` — password-protected admin panel.
-- Custom Serbian 404 and error pages.
+- `/` — hero, DEMO notice, filters, ranked results, **Save search & get notifications**, **Share search**, ranking explanation.
+- `/automobili/[variantId]?godiste=YYYY&stil=...` — year selector, price card, score breakdown for all styles, pros/cons, spec tables, equipment, known issues (with mileage range, source, source-checked date), **price trend bar chart**, price history (region, source, date, outdated badge), **ownership cost calculator**, printable-report CTA, correction link, owner rating summary and approved reviews (verified badge, photo, repair experience, helpful votes, report form).
+- `/automobili/[variantId]/osvrt` — add-review form (optional email, optional repair description/cost, optional single photo JPEG/PNG/WebP up to 3 MB, phone-friendly ratings).
+- `/automobili/[variantId]/izvestaj?godiste=&stil=` — print-friendly inspection report/checklist; **Štampaj / sačuvaj kao PDF** uses the browser print dialog (no server PDF dependency).
+- `/automobili/[variantId]/ispravka` — suggest a spec correction with a required source URL.
+- `/poredjenje?auta=variantId:year,...&stil=...` — compare 2–3 cars side by side (localStorage selection, max 3, share button).
+- `/pretrage/[token]` — manage a saved search (open current results, send test notification, delete/unsubscribe). Secret token link, `noindex`.
+- `/verifikacija/uspeh|neuspeh` — result pages for email-owner verification.
+- `/admin/*` — see Admin panel.
+- Custom Serbian 404/error pages, skip link, loading skeleton, `prefers-reduced-motion` support, focus-visible outlines.
 
-### Reviews
+### Owner reviews: verification, photos, helpful votes, reports
 
-- Users submit `author`, five 1–5 ratings, text (min. 20 chars), mileage and months owned.
-- New reviews are always stored as real content (`isDemo: false`) with `approved: false` and are invisible publicly until an admin approves them.
-- Only approved reviews are passed to ranking and shown on the detail page. Demo pending reviews stay labeled `DEMO — ...`.
-- Review text must be original; the form warns against copying text from other websites.
+- Optional email: private, never shown publicly. On submit:
+  - a verification email is queued (dev outbox unless Resend is configured) with a one-time link `/osvrti/verifikacija/[token]`;
+  - clicking it sets `verifiedOwner = true` (green **„Verifikovan vlasnik“** badge) and clears the token.
+- When an admin approves a review that has an email, an approval notification email is queued.
+- Single optional photo upload (JPEG/PNG/WebP, max 3 MB, validated by MIME + magic bytes) saved under `public/uploads/reviews/` and displayed after approval. `src/app/api` / server action body limit is set to 5 MB in `next.config.ts`.
+- Optional structured repair experience: description + cost in EUR, shown in a highlighted block.
+- **Helpful** button: anonymous voter cookie (`koji_voter`, HttpOnly, 1 year) + SHA-256 key stored in `HelpfulVote` with `@@unique([reviewId, voterKey])`; no IP addresses. Duplicate votes are rejected.
+- **Report review**: reason (spam, abusive, fake info, copied text, other) + optional note → `ReviewReport`; admins see open reports at the top of `/admin/osvrti`, mark them resolved or soft-delete the review. Duplicate identical open reports are ignored.
+- Reviews are unapproved by default; only approved, non-deleted reviews are passed to ranking and public pages.
 
-### Prices: manual entry, CSV, PriceSource
+### Ownership cost calculator
+
+On the detail page: enter your annual mileage, local energy price (€/l or €/kWh), registration, insurance, annual service, tyres and an optional immediate extra cost. Shows energy cost, fixed costs, total per year, first-year total and average per month. **No invented default costs are baked in**: all money fields start empty; only annual mileage defaults to 15,000 km. Calculations run entirely in the browser and nothing is stored.
+
+### Price trend, region
+
+- The detail page renders an accessible CSS bar chart of median price per model year and shows region (e.g. city) when present.
+- Prices have an optional `region` field (manual form, CSV column/mapping, external API contract, admin list, detail/compare tables).
+
+### Saved searches and notifications
+
+- On any non-empty result set: **Sačuvaj pretragu i primi obaveštenja** → enter email → a `SavedSearch` record is created with a secret token and a signature of the current result set (variant id, model year, median price). Confirmation email includes a manage link.
+- `/pretrage/[token]`: view current top matches, send a test notification, delete/unsubscribe. Email displayed to verify ownership; `noindex`.
+- When prices change (manual price save/delete, CSV import, external API import) or when `runSavedSearchCheck()` runs, each active search is re-evaluated. If new cars appear, prices change, or a car disappears from results, a notification email is queued listing new/changed entries and the manage link. Signatures and timestamps are updated.
+- Admin `/admin/obavestenja` shows searches and the email outbox; “Proveri sačuvane pretrage sada” triggers a check manually.
+
+### Email outbox
+
+- All email goes through `EmailOutbox` (`src/lib/email.ts`).
+- If `RESEND_API_KEY` + `EMAIL_FROM` are set, mail is sent via Resend's HTTP API (`status = sent`); failures are stored with `error` and `status = failed`, retryable from admin.
+- Without those env vars, messages are stored with `status = logged` (development outbox) and logged to the server console — every flow is fully testable locally. The outbox page clearly shows whether Resend is connected.
+
+### Prices: manual entry, CSV wizard, PriceSource, permitted API
 
 - No scraping: prices are never taken from `polovniautomobili.com` or any site that forbids it.
-- Manual entry and CSV import both write real prices (`isDemo: false`) and require `source` + `sourceUrl`. The date cannot be in the future.
-- CSV format: header row required, comma or semicolon delimiter, max 500 rows / 512 KB. All-or-nothing: if any row is invalid, nothing is imported and all row errors are shown.
+- Manual entry and CSV/API imports write real prices (`isDemo: false`) and require `source`, `sourceUrl`, valid date (not future). Deleted real prices are soft-deleted.
+- **CSV wizard** (`/admin/cene`): choose file → automatically map columns with matching names or map manually via dropdowns → preview first 5 rows → confirm. Comma or semicolon delimiter, quoted fields, BOM. Max 500 rows / 512 KB. All-or-nothing: any error means nothing is written; up to 25 errors are listed with row numbers and field names.
+- Required columns: `variantId,modelYear,minEur,medianEur,maxEur,adsCount,source,sourceUrl,date`; optional `region`. Numbers must not contain thousand separators (use `12500`, not `12.500`).
+- **Price loading abstraction**: `PriceSource` in `src/lib/price-source.ts` (`loadPrices(query?) → PriceSnapshot[]`). All app prices (home, detail, compare, saved searches) are loaded through it. `DatabasePriceSource` reads non-deleted snapshots from manual/CSV/API imports. A future read-only permitted API source can implement `PriceSource` and be combined in `src/lib/price-source.ts`.
+- Multiple snapshots for the same variant + model year are allowed (history); ranking/detail use the latest by `date` (then `createdAt`).
 
-```csv
-variantId,modelYear,minEur,medianEur,maxEur,adsCount,source,sourceUrl,date
+### Cron and external permitted API
+
+Set a strong `CRON_SECRET` and call from any scheduler with header `Authorization: Bearer <CRON_SECRET>` (or `?secret=...`):
+
+- `GET|POST /api/cron/notifications` — re-runs all active saved searches and queues notification emails. Returns `{ ok: true, checked, notified }`.
+- `GET|POST /api/cron/prices` — if `PRICE_API_URL` is configured, fetches prices from a **permitted** price API and imports them after full validation (same rules as CSV, all-or-nothing, max 500 rows). Optional `PRICE_API_TOKEN` is sent as `Authorization: Bearer ...`. Expected response: JSON array or `{ "prices": [...] }` where each item has `variantId, modelYear, minEur, medianEur, maxEur, adsCount, source, sourceUrl, region?, date: "YYYY-MM-DD"`. Successful import is audited, triggers saved-search checks and is soft-deletable in admin. If env vars are missing the routes return 503; invalid imports return 422 with errors.
+
+### Backup
+
+- SQLite: `npm run db:backup` copies the database file referenced by `DATABASE_URL` into `backups/koji-auto-<timestamp>.db` (the folder is gitignored). Back up `public/uploads/` and `.env` separately.
+- PostgreSQL: use `pg_dump` in your deployment environment (the script refuses non-`file:` URLs with a hint).
+
+### Docker
+
+`Dockerfile`, `.dockerignore`, and `docker-compose.yml` are included.
+
+```bash
+docker compose up --build -d
+docker compose exec app npx prisma db seed   # optional: load DEMO data (WIPES data in the volume)
 ```
 
-| Column | Rule |
-| --- | --- |
-| `variantId` | Variant ID shown on the admin vehicle edit page and on `/admin/cene` |
-| `modelYear` | Integer between the model's `productionFrom` and `productionTo` |
-| `minEur`, `medianEur`, `maxEur` | Integer EUR, `min <= median <= max` |
-| `adsCount` | Integer >= 0 |
-| `source` | Source name shown with the price |
-| `sourceUrl` | Required http(s) URL |
-| `date` | `YYYY-MM-DD`, not in the future |
-
-- **Price loading abstraction**: `PriceSource` in `src/lib/price-source.ts` (`loadPrices(query?) -> PriceSnapshot[]`). All prices used by the app are loaded through it. `DatabasePriceSource` reads snapshots stored via manual entry and CSV import. To add a permitted API later, implement `PriceSource` for that API and combine it with the database source in `src/lib/price-source.ts`; filtering, ranking and pages do not need to change. Only use an API that explicitly permits this use.
-- Multiple snapshots for the same variant + model year are allowed (price history). Ranking and detail pages use the latest snapshot by `date` (then `createdAt`).
+- The app listens on `http://localhost:3000`; `docker compose` sets `DATABASE_URL=file:/app/data/koji.db`, with named volumes for the SQLite DB and `public/uploads`.
+- **Change `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, and `ADMIN_EMAIL` in `docker-compose.yml` before exposing it.** Optional env vars (Resend, CRON_SECRET, PRICE_API_URL/TOKEN) are commented in the compose file.
+- Migrations run automatically on container start (`prisma migrate deploy`).
 
 ## DEMO data — important
 
-**Nothing in the seed data is a real fact.** Car model names are real, but every specification, price, known issue and review text is invented for development. Never present the seed data as real information to buyers. Never invent real specs, prices, failures or reviews.
+**Nothing in the seed data is a real fact.** Car model names are real, but every specification, price, known issue and review text is invented for development. Never present seed data as real information to buyers. Never invent real specs, prices, failures or reviews.
 
-The DEMO label is enforced in the data:
+- Every seeded content row has `isDemo: true` (models, variants, issues, prices, reviews). Source URLs use reserved non-resolving `https://example.invalid/demo/koji-auto/...`; demo review authors start with `DEMO — `; demo price sources start with `DEMO — ručni unos`; UI labels DEMO sources without linking them.
+- 3 seeded prices are 37–61 days old at seed time, the rest 2–8 days old, so the 30-day outdated rule is visible.
+- ADMIN users are **not** DEMO content: `db:seed` resets all data tables, recreates the default admin from env (`ADMIN_EMAIL`/`ADMIN_PASSWORD`, role admin, 2FA off, lock cleared), clears saved searches, outbox, audit log and search analytics.
+- DEMO and real data do not mix in admin: edits to DEMO models/variants/issues keep the DEMO flag; DEMO variants cannot be deleted or extended; new cars/variants/issues/prices are real (`isDemo: false`). An approved spec correction on a DEMO variant updates the value and source/date but the variant keeps the DEMO badge (conservative labeling). User reviews on DEMO variants are real, unapproved, and never carry the DEMO badge.
+- `npm run db:seed` / `db:reset` destroy all data. Never run them against a database with real data you want to keep. Replace the DEMO database before launch.
 
-- Every seeded row has `isDemo: true` (models, variants, issues, prices, reviews).
-- Source URLs point to the reserved, non-resolving domain `https://example.invalid/demo/koji-auto/...` and the UI labels them as DEMO instead of linking.
-- Review authors start with `DEMO — `; texts are original, written for this project.
-- Price sources start with `DEMO — ručni unos`.
-- The home page, cards, detail/compare pages and admin panel show DEMO badges and notices.
-- Three seeded prices are 37–61 days old at seed time and the rest 2–8 days old, so the 30-day outdated rule is visible in the DEMO set.
-- DEMO and real data never mix through the admin UI: edits to DEMO models/variants/issues keep the DEMO flag, DEMO variants/issues cannot be deleted and DEMO models cannot be enlarged with real variants or real known issues, while new cars/prices/reviews/known issues are always real (`isDemo: false`).
+Seeded DEMO dataset: 10 models, 20 variants, 60 price snapshots, 30 known issues, 75 reviews (72 approved, 3 pending). Models: Volkswagen Golf VII, Škoda Octavia III, Renault Clio IV, Peugeot 308 II, Ford Focus III, Opel Astra K, Toyota Yaris III, Hyundai Tucson III, BMW Serija 3 F30, Dacia Duster I.
 
-`npm run db:seed` deletes all rows before inserting the DEMO data. Do not run it against a database with real data you want to keep. Replace the DEMO database with a clean production database before launch.
+## Data model (summary)
 
-### Seeded DEMO dataset
+- `CarModel`: make, model, generation, productionFrom/To, isDemo, sourceUrl, sourceCheckedAt.
+- `Variant`: belongs to CarModel; engine, fuel, hp, gearbox, body, weightKg, zeroTo100Sec, consumptionL100km, safetyRating, equipment, isDemo, sourceUrl, sourceCheckedAt.
+- `KnownIssue`: belongs to CarModel + optional Variant; title, description, severity, estimatedRepairCostEur, mileageRange, sourceUrl, sourceCheckedAt, isDemo.
+- `Review`: belongs to Variant; author, 5 ratings (1–5, 5 = best; runningCosts 5 = lowest costs), text, mileage, monthsOwned, approved, isDemo, private email, verifiedOwner, verificationToken, repairDescription, repairCostEur, photoPath, deletedAt (soft delete), helpfulVotes, reports.
+- `HelpfulVote`: reviewId, anonymous voterKey, unique `[reviewId, voterKey]`.
+- `ReviewReport`: reviewId, reason, note, resolved, createdAt.
+- `Price`: variantId, modelYear, min/median/max EUR, adsCount, source, sourceUrl, region, date, isDemo, deletedAt (soft delete).
+- `AdminUser`: unique email, name, scrypt passwordHash, role (`admin|editor|moderator`), totpSecret/totpEnabled, active, failedLoginAttempts, lockedUntil, lastLoginAt, sessionVersion.
+- `AuditLog`: actorId/actorEmail, action, entityType, entityId, summary, details JSON, createdAt.
+- `SavedSearch`: email, canonical query, unique token, lastResultSignature/Count, lastCheckedAt, lastNotifiedAt, unsubscribedAt.
+- `EmailOutbox`: to, subject, text, kind, status, error, attempts, sentAt.
+- `SpecCorrection`: variantId, field, currentValue, proposedValue, sourceUrl, note, email, status, reviewedAt/By.
+- `SearchLog`: style, optional filters, resultCount, createdAt (no personal identifiers).
 
-10 car models, 20 variants, 60 price snapshots, 30 known issues, 75 reviews (72 approved, 3 pending moderation). Models: Volkswagen Golf VII, Škoda Octavia III, Renault Clio IV, Peugeot 308 II, Ford Focus III, Opel Astra K, Toyota Yaris III, Hyundai Tucson III, BMW Serija 3 F30, Dacia Duster I.
-
-## Data model
-
-| Model | Key fields |
-| --- | --- |
-| `CarModel` | `make`, `model`, `generation`, `productionFrom`, `productionTo`, `isDemo`, `sourceUrl` |
-| `Variant` | belongs to `CarModel`; `engine`, `fuel`, `hp`, `gearbox`, `body`, `weightKg`, `zeroTo100Sec`, `consumptionL100km`, `safetyRating` (Euro NCAP 0–5), `equipment`, `isDemo`, `sourceUrl` |
-| `KnownIssue` | belongs to `CarModel` and optionally to a specific `Variant`; `title`, `description`, `severity`, `estimatedRepairCostEur`, required `sourceUrl`, `isDemo` |
-| `Review` | belongs to `Variant`; `author`, five 1–5 ratings (`reliability`, `runningCosts`, `comfort`, `performance`, `partsAvailability`), `text`, `mileage`, `monthsOwned`, `approved`, `isDemo` |
-| `Price` | belongs to `Variant`; `modelYear`, `minEur`, `medianEur`, `maxEur`, `adsCount`, `source`, optional `sourceUrl`, `date`, `isDemo` |
-
-Rules enforced by Zod (`src/lib/validation.ts`):
-
-- Any non-DEMO `CarModel`, `Variant` or `Price` must have a source URL; `KnownIssue.sourceUrl` is always required.
-- Ratings are integers 1–5 (5 = best; for running costs, 5 = lowest costs).
-- Price ranges must satisfy `min <= median <= max`; production years and price model years are validated.
-- Stored codes are language-neutral strings (`petrol`, `diesel`, `manual`, `automatic`, `hatchback`, `wagon`, `low`, ...); Serbian labels live in `src/lib/labels.ts`.
-- `equipment` is a semicolon-separated list (`"Klima uređaj; Tempomat; ..."`).
+Zod schemas in `src/lib/validation.ts` enforce: non-DEMO CarModel/Variant/Price require a source URL; KnownIssue source URL always required; ratings 1–5; price ranges min ≤ median ≤ max; model years; email format; spec-correction fields; admin password min 8 chars; report reasons.
 
 ## Project structure
 
 ```text
 prisma/
-  schema.prisma            # data model (SQLite datasource, portable Prisma types)
-  migrations/              # initial migration
-  demo-data.ts             # fictional DEMO dataset + builders/validators
-  seed.ts                  # resets tables and inserts the validated DEMO data
-prisma.config.ts           # Prisma 7 config (schema, migrations, seed, datasource URL)
+  schema.prisma, migrations/, demo-data.ts, seed.ts
+prisma.config.ts
+e2e/app.spec.ts                  # Playwright E2E (home, detail/report/correction, admin flow)
+playwright.config.ts             # starts isolated E2E DB on port 3100
+scripts/backup-db.mjs
+Dockerfile, docker-compose.yml, .dockerignore
+.github/workflows/ci.yml         # typecheck, unit tests, build, Playwright on Node 24
 src/
-  actions/                 # Server Actions: auth, reviews, admin reviews/cars/prices
+  actions/                       # auth, reviews, review-feedback, corrections, saved-searches,
+                                 # admin-reviews, admin-cars, admin-prices, admin-corrections,
+                                 # admin-users, admin-ops
   app/
-    page.tsx               # home: filters + ranked results + ranking explanation
-    automobili/[variantId]/page.tsx        # detail
-    automobili/[variantId]/osvrt/page.tsx  # add review
-    poredjenje/page.tsx    # compare 2-3 cars
-    admin/prijava/page.tsx # admin login
-    admin/(panel)/...      # guarded admin: dashboard, reviews, cars, prices
-    layout.tsx, globals.css, icon.svg, not-found.tsx, error.tsx
+    page.tsx                     # home + filters + results + saved search + analytics logging
+    automobili/[variantId]/...   # detail, osvrt, izvestaj (report), ispravka
+    poredjenje/, pretrage/, verifikacija/, osvrti/verifikacija/[token] (route)
+    admin/prijava, admin/(panel)/... (dashboard, osvrti, ispravke, vozila, cene, obavestenja, nalozi, revizija, profil)
+    api/cron/notifications, api/cron/prices
+    layout.tsx, globals.css, loading.tsx, not-found.tsx, error.tsx, icon.svg
   components/
-    admin/                 # admin nav, login, car/variant/price/CSV forms
-    compare/               # localStorage compare bar/toggle/remove
-    form/                  # accessible field, select, textarea, submit, messages
-    SearchFilters.tsx, RankedCarCard.tsx, ReviewForm.tsx, SiteHeader/Footer, ...
+    admin/ (AdminNav, LoginForm, CarModelForm, VariantForm, KnownIssueForm, PriceForm,
+            CsvImportWizard, ProfileForms, AdminUserCreateForm)
+    compare/, form/, Home/Detail components (SearchFilters, RankedCarCard, SaveSearchForm,
+            ShareButton, OwnershipCalculator, PriceTrendChart, ReviewForm, HelpfulButton,
+            ReportReviewForm, SpecCorrectionForm, PrintButton, Badges, SiteHeader/Footer, ...)
   lib/
-    domain.ts              # canonical codes, rating keys, thresholds
-    labels.ts              # Serbian labels
-    format.ts              # EUR/number/date/equipment/plural formatting
-    validation.ts          # Zod input schemas and types
-    ranking-config.ts      # ALL ranking weights and parameters
-    ranking.ts             # pure filtering, scoring, reasons, outdated/latest price logic
-    search-filters.ts      # URL query parsing
-    price-source.ts        # PriceSource interface + DatabasePriceSource
-    cars.ts                # catalog loader (approved reviews + prices via PriceSource)
-    forms.ts, action-state.ts, use-reset-key.ts, auth-token.ts, auth.ts
-    csv.ts, price-csv.ts, compare-storage.ts, prisma.ts
-    *.test.ts              # unit tests
+    domain.ts, labels.ts, format.ts, validation.ts, ranking-config.ts, ranking.ts,
+    search-filters.ts, price-source.ts, external-price-api.ts, cars.ts, checklist.ts,
+    spec-corrections.ts, saved-searches.ts, email.ts, audit.ts, auth-token.ts, auth.ts,
+    permissions.ts, forms.ts, action-state.ts, use-reset-key.ts, csv.ts, price-csv.ts,
+    compare-storage.ts, prisma.ts, *.test.ts
 ```
 
 ## Tests
 
 ```bash
-npm test
+npm run typecheck
+npm test              # 73 unit tests in 9 files
+npx playwright install chromium
+npm run test:e2e      # 6 serial E2E tests against isolated prisma/e2e.db on port 3100
+npm run build
 ```
 
-61 tests in 7 files cover:
+Unit tests cover filtering (hard filters, median budget, newest affordable year, latest snapshot), outdated boundary, all five ranking styles, weighted scores, Bayesian owner rating (few vs many reviews in every style), global value benchmark consistency, reasons/typical issues, URL filter parsing, Zod rules (including review extras, reports, corrections, admin users), DEMO dataset invariants, CSV parsing and mapping/all-or-nothing validation, scrypt password hashing, session token payload/expiry/tampering, TOTP RFC 6238 vector and clock window, spec-correction validation, checklist generation.
 
-- filtering (hp, fuel, gearbox, body, min year, budget median, newest affordable year, latest snapshot per year),
-- 30-day outdated boundary, newest price snapshot selection,
-- all five ranking styles, weight sums, exact weighted-score calculation for best buy and sporty, value-for-money normalisation,
-- Bayesian weighted owner rating: few perfect reviews lose to many good reviews in every style; „Malo podataka“ below 5 reviews,
-- reasons: pros/cons/typical issues and severity ordering,
-- URL filter parsing, Zod validation rules, DEMO dataset invariants,
-- CSV parser and all-or-nothing price import validation,
-- admin password/session token signing, tamper detection and expiry.
+Playwright E2E covers:
+1. Home filters + ranking + DEMO badges + date + empty state.
+2. Detail page + ownership calculator + printable report/checklist + public spec-correction submission.
+3. Admin login, approving the correction, moderating a pending review, CSV wizard with custom column mapping and validation error, outbox/nalozi/revizija pages, profile and logout.
+4. TOTP 2FA: setup QR/secret, code verification, login rejected without code, login with code, disable with password.
+5. Saved search: save from results, confirmation + test email in outbox, manage page, cron auth (401 without secret / 200 with secret).
+6. Owner review: optional email → verification link from outbox → verified-owner badge, photo upload + repair info, admin approval, helpful vote, report submission and admin resolution.
+
+E2E uses its own SQLite database (`prisma/e2e.db`) and env (`ADMIN_PASSWORD=e2e-admin-lozinka`, etc.) configured in `playwright.config.ts`; it never touches `prisma/dev.db`.
 
 ## Moving to PostgreSQL
 
-The schema uses only portable Prisma types (`String`, `Int`, `Float`, `Boolean`, `DateTime`); there are no SQLite-specific columns or enums. To switch:
+The schema uses portable Prisma types (`String`, `Int`, `Float`, `Boolean`, `DateTime`). To switch:
 
-1. In `prisma/schema.prisma`, change `provider = "sqlite"` to `provider = "postgresql"`.
-2. Point `DATABASE_URL` in `.env` to your PostgreSQL database.
-3. Replace the SQLite adapter with the PostgreSQL one:
+1. In `prisma/schema.prisma`, change `provider = "sqlite"` to `"postgresql"`.
+2. Set `DATABASE_URL` in `.env` to your PostgreSQL URL.
+3. Replace the SQLite adapter:
    ```bash
    npm uninstall @prisma/adapter-better-sqlite3
    npm install @prisma/adapter-pg
    ```
-   In `src/lib/prisma.ts`, replace `PrismaBetterSqlite3` with `PrismaPg` (passing the connection string). Both the app and seed/actions use this module, so this is the only adapter change. Adjust `prisma.config.ts` if your connection string needs SSL options.
-4. Generate a fresh PostgreSQL baseline migration (`npx prisma migrate dev --name init_postgres`) and run `npm run db:seed` only if you still want DEMO data.
+   In `src/lib/prisma.ts`, replace `PrismaBetterSqlite3` with `PrismaPg`. Both the app and seed/actions use this module.
+4. Generate a fresh baseline migration (`npx prisma migrate dev --name init_postgres`). The existing SQLite migrations are SQLite-specific; start a new migration history for PostgreSQL.
+5. On an existing PostgreSQL deployment, set `PRICE_API_URL`/cron via your scheduler, `RESEND_API_KEY` for email, and use `pg_dump` for backups instead of `npm run db:backup`.
 
-## Notes
+## Notes / known limitations
 
-- `npm audit` currently reports an advisory in `effect`, pulled in only by Prisma's CLI configuration package (`@prisma/config`). It is a development-time dependency with no fixed release in Prisma 7.10.1 yet and is not part of the app's runtime bundle.
-- The admin panel has a single shared password and no user accounts, audit log or rate limiting; it is intended for a small internal admin team. Put it behind HTTPS and a strong password before deploying.
-- All admin Server Actions re-check the admin session independently of the guarded layout.
+- `npm audit` reports an advisory in `effect`, pulled in only by Prisma's CLI configuration (`@prisma/config`, dev dependency); no fixed release in Prisma 7.10.1 yet, not part of the runtime bundle.
+- Email delivery needs a Resend account/domain; without it, all emails stay in the dev outbox (`logged`). There is no background worker; notification checks run after price changes, on the admin button, or via the cron endpoints.
+- External price API connector is generic by design: only point `PRICE_API_URL` at a source that explicitly permits automated access. No scraping is implemented.
+- 2FA is TOTP without printable recovery codes; another admin can reset a user's 2FA from `/admin/nalozi`. Keep at least two active admin accounts for recovery.
+- Ownership cost calculator values are user-entered estimates, not official prices. `value for money` and other heuristic scores are relative/transparent and configurable in `ranking-config.ts`.
+- SQLite is the default local/demo database; PostgreSQL migration steps above are documented and not executed against a live Postgres instance in this repo. `Dockerfile`/`docker-compose.yml` are provided for SQLite + volume deployment; build them in an environment with a running Docker daemon (the Docker daemon was not running in the development environment, so the image build was not executed there).

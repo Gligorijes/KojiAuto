@@ -4,7 +4,12 @@ import type { Metadata } from "next";
 import { DemoBadge, PriceFreshness } from "@/components/Badges";
 import { CompareToggle } from "@/components/compare/CompareToggle";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/form/styles";
+import { HelpfulButton } from "@/components/HelpfulButton";
+import { OwnershipCalculator } from "@/components/OwnershipCalculator";
+import { PriceTrendChart } from "@/components/PriceTrendChart";
 import { RatingStars } from "@/components/RatingStars";
+import { ReportReviewForm } from "@/components/ReportReviewForm";
+import { ShareButton } from "@/components/ShareButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getCatalog } from "@/lib/cars";
@@ -163,11 +168,15 @@ export default async function CarDetailPage({
   const detailHref = (year: number, styleCode: Style): string =>
     `/automobili/${variant.id}?godiste=${year}&stil=${styleCode}`;
 
+  const reportHref = chosenPrice
+    ? `/automobili/${variant.id}/izvestaj?godiste=${chosenPrice.modelYear}&stil=${style}`
+    : `/automobili/${variant.id}/izvestaj?stil=${style}`;
+
   return (
     <div className="min-h-screen">
       <SiteHeader />
 
-      <main className="mx-auto max-w-6xl px-5 pt-6 sm:px-8">
+      <main id="sadrzaj" className="mx-auto max-w-6xl px-5 pt-6 sm:px-8">
         <nav aria-label="Putanja" className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
           <Link href="/" className="transition-colors hover:text-ink">
             Početna
@@ -210,6 +219,16 @@ export default async function CarDetailPage({
               <span className="rounded-full border border-line bg-surface px-3 py-1.5">
                 ★ {variant.safetyRating}/5 bezbednost
               </span>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <Link href={reportHref} className={secondaryButtonClass}>
+                Štampaj izveštaj / PDF
+              </Link>
+              <Link href={`/automobili/${variant.id}/ispravka`} className={secondaryButtonClass}>
+                Predloži ispravku podataka
+              </Link>
+              <ShareButton label="Podeli automobil" />
             </div>
 
             {pricesByYear.length > 0 ? (
@@ -256,6 +275,7 @@ export default async function CarDetailPage({
                 </p>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
                   <span>Izvor: {chosenPrice.source}</span>
+                  {chosenPrice.region ? <span>Region: {chosenPrice.region}</span> : null}
                   <PriceSource price={chosenPrice} />
                 </div>
                 <PriceFreshness date={chosenPrice.date} now={now} />
@@ -366,9 +386,9 @@ export default async function CarDetailPage({
                 </ul>
                 {STYLE_WEIGHTS[style].value > 0 ? (
                   <p className="mt-4 rounded-xl bg-paper/70 px-3 py-2.5 text-[11px] leading-5 text-muted">
-                    Vrednost za novac se na ovoj stranici računa u odnosu na sam automobil, pa je
-                    zato 100/100. Na rangiranoj listi i u poređenju zavisi od ostalih automobila u
-                    izboru.
+                    Vrednost za novac se računa u odnosu na sve automobile u bazi: najbolji odnos
+                    onoga što auto nudi i njegove cene nosi 100. Ista vrednost se prikazuje na listi,
+                    u poređenju i ovde.
                   </p>
                 ) : null}
               </div>
@@ -432,6 +452,25 @@ export default async function CarDetailPage({
           </div>
         )}
 
+        <section className="mt-6 rounded-[28px] border border-line bg-surface p-5 sm:p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-moss">
+            Troškovi posedovanja
+          </p>
+          <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-ink">
+            Koliko košta godišnje?
+          </h2>
+          <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted">
+            Procenite godišnje troškove goriva, registracije, osiguranja, servisa i guma za svoju
+            kilometražu. Unesite svoje cene — podaci se ne čuvaju i ne napuštaju vaš pregledač.
+          </p>
+          <div className="mt-5">
+            <OwnershipCalculator
+              consumptionL100km={variant.consumptionL100km}
+              fuel={variant.fuel}
+            />
+          </div>
+        </section>
+
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <section className="rounded-[28px] border border-line bg-surface p-5 sm:p-6">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-moss">
@@ -468,7 +507,12 @@ export default async function CarDetailPage({
                 <span>Specifikacija je DEMO podatak — izmišljen primer.</span>
               ) : (
                 <>
-                  <span>Podaci o varijanti su stvarni.</span>
+                  <span>
+                    Podaci o varijanti su stvarni
+                    {variant.sourceCheckedAt
+                      ? ` · provereno ${formatDate(variant.sourceCheckedAt)}.`
+                      : "."}
+                  </span>
                   {variant.sourceUrl ? (
                     <a
                       href={variant.sourceUrl}
@@ -491,6 +535,15 @@ export default async function CarDetailPage({
                   Izvor podataka o modelu ↗
                 </a>
               ) : null}
+              {!car.isDemo && car.sourceCheckedAt ? (
+                <span>Model proveren {formatDate(car.sourceCheckedAt)}.</span>
+              ) : null}
+              <Link
+                href={`/automobili/${variant.id}/ispravka`}
+                className="font-semibold text-moss underline decoration-moss/30 underline-offset-2 hover:text-forest"
+              >
+                Predloži ispravku podataka →
+              </Link>
             </div>
           </section>
 
@@ -576,7 +629,13 @@ export default async function CarDetailPage({
                     <span>
                       {issue.variantId ? "Važi za ovu varijantu" : "Važi za celu generaciju"}
                     </span>
+                    {issue.mileageRange ? (
+                      <span>Tipično: {issue.mileageRange}</span>
+                    ) : null}
                     <IssueSource issue={issue} />
+                    {!issue.isDemo && issue.sourceCheckedAt ? (
+                      <span>Izvor proveren {formatDate(issue.sourceCheckedAt)}.</span>
+                    ) : null}
                   </div>
                 </article>
               ))}
@@ -608,7 +667,14 @@ export default async function CarDetailPage({
           </div>
 
           {pricesByYear.length > 0 ? (
-            <ul className="mt-4 divide-y divide-line/70">
+            <>
+              <div className="mt-5 rounded-2xl border border-line/80 bg-paper/45 p-4 sm:p-5">
+                <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Kretanje medijane cene po godištima
+                </p>
+                <PriceTrendChart prices={pricesByYear} />
+              </div>
+              <ul className="mt-4 divide-y divide-line/70">
               {pricesByYear.map((price) => {
                 const active = chosenPrice?.id === price.id;
                 return (
@@ -636,7 +702,10 @@ export default async function CarDetailPage({
 
                     <div className="sm:text-right">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted sm:justify-end">
-                        <span>Izvor: {price.source}</span>
+                        <span>
+                          Izvor: {price.source}
+                          {price.region ? ` · ${price.region}` : ""}
+                        </span>
                         <PriceSource price={price} />
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted sm:justify-end">
@@ -659,12 +728,38 @@ export default async function CarDetailPage({
                   </li>
                 );
               })}
-            </ul>
+              </ul>
+            </>
           ) : (
             <p className="mt-4 rounded-2xl bg-paper/60 px-4 py-3 text-sm text-muted">
               Još nema unetih cena za ovu varijantu.
             </p>
           )}
+        </section>
+
+        <section className="mt-6 grid gap-4 rounded-[28px] bg-forest p-5 text-white sm:p-6 lg:grid-cols-[1.2fr_0.8fr] lg:items-center">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/60">
+              Izveštaj za obilazak
+            </p>
+            <h2 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-[28px]">
+              Checklista i PDF za pregled polovnjaka
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-white/75">
+              Pripremite spisak stvari za proveru — dokumentacija, probna vožnja, oprema i poznati
+              kvarovi ove varijante — i odštampajte izveštaj ili ga sačuvajte kao PDF i nosite sa
+              sobom na pregled automobila.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 lg:justify-end">
+            <Link
+              href={reportHref}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-surface px-5 py-2.5 text-sm font-semibold text-forest transition-colors hover:bg-mint"
+            >
+              Otvori izveštaj i checklistu
+              <span aria-hidden>→</span>
+            </Link>
+          </div>
         </section>
 
         <section
@@ -752,6 +847,11 @@ export default async function CarDetailPage({
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold text-ink">{review.author}</p>
                         {review.isDemo ? <DemoBadge /> : null}
+                        {review.verifiedOwner ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-semibold text-forest ring-1 ring-[#b7d6c6]">
+                            ✓ Verifikovan vlasnik
+                          </span>
+                        ) : null}
                       </div>
                       <p className="mt-1 text-xs text-muted">
                         {formatKm(review.mileage)} ·{" "}
@@ -764,6 +864,30 @@ export default async function CarDetailPage({
                   <p className="mt-3 whitespace-pre-line text-sm leading-6 text-ink/85">
                     {review.text}
                   </p>
+                  {review.photoPath ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={review.photoPath}
+                      alt={`Fotografija koju je poslao vlasnik uz osvrt (${review.author})`}
+                      loading="lazy"
+                      className="mt-3 max-h-80 w-full rounded-2xl border border-line object-cover sm:max-w-md"
+                    />
+                  ) : null}
+                  {review.repairDescription || review.repairCostEur != null ? (
+                    <div className="mt-4 rounded-2xl border border-line/80 bg-paper/50 px-4 py-3 text-xs leading-5 text-muted">
+                      <span className="font-semibold text-ink">Iskustvo sa popravkom:</span>{" "}
+                      {review.repairDescription ?? "Veći popravak je obavljen."}
+                      {review.repairCostEur != null ? (
+                        <>
+                            {" "}
+                          · Trošak:{" "}
+                          <strong className="font-semibold text-ink">
+                            {formatEur(review.repairCostEur)}
+                          </strong>
+                        </>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-line/70 pt-3 text-xs sm:grid-cols-5">
                     {RATING_KEYS.map((key) => (
                       <div key={key}>
@@ -772,6 +896,20 @@ export default async function CarDetailPage({
                       </div>
                     ))}
                   </dl>
+                  <div className="mt-4 flex flex-wrap items-start justify-between gap-3 border-t border-line/70 pt-3">
+                    <HelpfulButton
+                      reviewId={review.id}
+                      initialCount={review.helpfulCount ?? 0}
+                    />
+                    <details className="w-full sm:w-auto">
+                      <summary className="cursor-pointer text-xs font-semibold text-muted transition-colors hover:text-ember">
+                        Prijavi osvrt
+                      </summary>
+                      <div className="sm:min-w-[320px]">
+                        <ReportReviewForm reviewId={review.id} />
+                      </div>
+                    </details>
+                  </div>
                 </article>
               ))}
             </div>

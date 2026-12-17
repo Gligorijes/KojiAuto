@@ -7,8 +7,10 @@ import { KnownIssueForm } from "@/components/admin/KnownIssueForm";
 import { VariantForm } from "@/components/admin/VariantForm";
 import { DemoBadge } from "@/components/Badges";
 import { dangerButtonClass, secondaryButtonClass } from "@/components/form/styles";
+import { requirePermission } from "@/lib/auth";
 import type { Severity } from "@/lib/domain";
 import { ISSUE_FORMS, REVIEW_FORMS, formatEur, plural } from "@/lib/format";
+import { dateToInputValue, todayInputValue } from "@/lib/forms";
 import { bodyLabel, fuelLabel, gearboxLabel, severityLabel } from "@/lib/labels";
 import { prisma } from "@/lib/prisma";
 
@@ -25,6 +27,7 @@ export const metadata: Metadata = {
 };
 
 export default async function EditCarPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePermission("cars");
   const { id } = await params;
   const car = await prisma.carModel.findUnique({
     where: { id },
@@ -46,6 +49,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
       b.estimatedRepairCostEur - a.estimatedRepairCostEur ||
       a.title.localeCompare(b.title, "sr-Latn"),
   );
+  const today = todayInputValue(new Date());
 
   return (
     <div className="space-y-8">
@@ -100,6 +104,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
             mode="edit"
             carId={car.id}
             isDemo={car.isDemo}
+            defaultSourceCheckedDate={today}
             initial={{
               make: car.make,
               model: car.model,
@@ -107,6 +112,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
               productionFrom: car.productionFrom,
               productionTo: car.productionTo,
               sourceUrl: car.sourceUrl,
+              sourceCheckedAt: car.sourceCheckedAt ? dateToInputValue(car.sourceCheckedAt) : null,
             }}
           />
         </div>
@@ -163,6 +169,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
                     carModelId={car.id}
                     variantId={variant.id}
                     isDemo={variant.isDemo}
+                    defaultSourceCheckedDate={today}
                     initial={{
                       engine: variant.engine,
                       fuel: variant.fuel,
@@ -175,6 +182,9 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
                       safetyRating: variant.safetyRating,
                       equipment: variant.equipment,
                       sourceUrl: variant.sourceUrl,
+                      sourceCheckedAt: variant.sourceCheckedAt
+                        ? dateToInputValue(variant.sourceCheckedAt)
+                        : null,
                     }}
                   />
 
@@ -247,6 +257,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
                           ? `Samo varijanta: ${issue.variant.engine}`
                           : "Cela generacija"}
                       </span>
+                      {issue.mileageRange ? <span>Tipično: {issue.mileageRange}</span> : null}
                       {issue.isDemo ? (
                         <span>DEMO izvor (nije stvarna referenca)</span>
                       ) : (
@@ -299,6 +310,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
             <div className="mt-4">
               <KnownIssueForm
                 carModelId={car.id}
+                defaultSourceCheckedDate={today}
                 variants={car.variants.map((variant) => ({
                   id: variant.id,
                   label: `${variant.engine} (${fuelLabel(variant.fuel)}, ${variant.hp} ks, ${gearboxLabel(variant.gearbox)})`,
@@ -328,7 +340,7 @@ export default async function EditCarPage({ params }: { params: Promise<{ id: st
               Nova varijanta se čuva kao stvarni podatak i zahteva URL izvora specifikacije.
             </p>
             <div className="mt-4">
-              <VariantForm mode="create" carModelId={car.id} />
+              <VariantForm mode="create" carModelId={car.id} defaultSourceCheckedDate={today} />
             </div>
           </div>
         )}

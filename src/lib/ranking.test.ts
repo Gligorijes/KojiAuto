@@ -4,6 +4,7 @@ import type { PriceSnapshot } from "./price-source";
 import {
   bayesianEstimate,
   buildCandidates,
+  buildValueBenchmark,
   collectAvailableYears,
   isPriceOutdated,
   latestPriceByYear,
@@ -45,6 +46,7 @@ function makePrice(
     adsCount: 12,
     source: "Test izvor",
     sourceUrl: "https://example.com/cene",
+    region: null,
     date: daysBefore(5),
     isDemo: false,
     createdAt: daysBefore(5),
@@ -491,6 +493,47 @@ describe("rangiranje, razlozi i tipični kvarovi", () => {
       runningCostsScore(fastVariant) * 0.15 +
       100 * 0.1;
     expect(fast.overallScore).toBeCloseTo(Math.round(expectedFast * 100) / 100, 2);
+  });
+
+  it("vrednost za novac koristi globalni benchmark iz cele baze i ista je pod različitim filterima", () => {
+    const benchmark = buildValueBenchmark(dataset);
+    expect(benchmark).toBeGreaterThan(0);
+    const [eco, fast] = searchCars(dataset, { style: "best_buy" }, NOW).results;
+    // dataset has only these two cars, so the better ratio gets 100 and the other is scaled.
+    expect(Math.max(eco!.componentScores.value, fast!.componentScores.value)).toBe(100);
+    expect(Math.min(eco!.componentScores.value, fast!.componentScores.value)).toBeLessThan(100);
+
+    // Filter down to a single car: value must stay the same as in the full result set.
+    const onlyFast = makeVariant("fast", {
+      fuel: "petrol",
+      hp: 230,
+      weightKg: 1420,
+      zeroTo100Sec: 6.4,
+      consumptionL100km: 6.8,
+      safetyRating: 5,
+      equipment: FULL_EQUIPMENT,
+      prices: [makePrice("fast", 2017, 18500)],
+      reviews: makeReviews(8, ALL_FIVES),
+      issues: [
+        makeIssue({ severity: "medium", estimatedRepairCostEur: 250, title: "Skup kvar" }),
+        makeIssue({ severity: "low", estimatedRepairCostEur: 120, title: "Manji kvar" }),
+      ],
+    });
+    const filteredDataset = dataset; // same full dataset used as benchmark pool
+    const only = searchCars(filteredDataset, { style: "best_buy", fuel: "petrol" }, NOW).results;
+    expect(only).toHaveLength(1);
+    expect(only[0]!.variant.id).toBe("fast");
+    expect(only[0]!.componentScores.value).toBe(fast!.componentScores.value);
+    expect(only[0]!.componentScores.value).toBeLessThan(100);
+
+    const selected = scoreSelection(
+      filteredDataset,
+      [{ variantId: "fast", modelYear: 2017 }],
+      "best_buy",
+      NOW,
+    )[0]!;
+    expect(selected.componentScores.value).toBe(fast!.componentScores.value);
+    expect(onlyFast.id).toBe("fast");
   });
 
   it("vrednost za novac je 100 za najbolji odnos koristi i cene u izboru", () => {

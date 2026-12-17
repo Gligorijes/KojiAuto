@@ -41,6 +41,11 @@ export type ReviewSnapshot = {
   monthsOwned: number;
   isDemo: boolean;
   createdAt: Date;
+  verifiedOwner?: boolean;
+  repairDescription?: string | null;
+  repairCostEur?: number | null;
+  photoPath?: string | null;
+  helpfulCount?: number;
 };
 
 export type IssueSnapshot = {
@@ -52,6 +57,8 @@ export type IssueSnapshot = {
   estimatedRepairCostEur: number;
   sourceUrl: string;
   isDemo: boolean;
+  mileageRange?: string | null;
+  sourceCheckedAt?: Date | null;
 };
 
 export type VariantSnapshot = {
@@ -68,6 +75,7 @@ export type VariantSnapshot = {
   equipment: string;
   isDemo: boolean;
   sourceUrl: string | null;
+  sourceCheckedAt?: Date | null;
   prices: PriceSnapshot[];
   /** Approved reviews only. Pending reviews must never be passed in here. */
   reviews: ReviewSnapshot[];
@@ -84,6 +92,7 @@ export type CarSnapshot = {
   productionTo: number;
   isDemo: boolean;
   sourceUrl: string | null;
+  sourceCheckedAt?: Date | null;
   variants: VariantSnapshot[];
 };
 
@@ -625,16 +634,39 @@ export type RankedCar = {
   benefitScore: number;
 };
 
+/**
+ * Best benefit-per-euro index across all variants in the catalog, using each
+ * variant's newest model year. Passing this benchmark to rankCandidates makes
+ * value-for-money scores comparable across search filters, detail and compare.
+ */
+export function buildValueBenchmark(dataset: readonly CarSnapshot[]): number {
+  let max = 0;
+  for (const car of dataset) {
+    for (const variant of car.variants) {
+      const prices = [...latestPriceByYear(variant.prices).values()];
+      if (prices.length === 0) continue;
+      const newest = prices.reduce((best, price) => (price.modelYear > best.modelYear ? price : best));
+      const metrics = computeBaseMetrics({ car, variant, price: newest });
+      if (metrics.valueIndex > max) max = metrics.valueIndex;
+    }
+  }
+  return max;
+}
+
 export function rankCandidates(
   candidates: readonly Candidate[],
   style: Style,
   now: Date = new Date(),
+  valueBenchmarkIndex?: number,
 ): RankedCar[] {
   if (candidates.length === 0) return [];
 
   const weights = STYLE_WEIGHTS[style];
   const bases = candidates.map((candidate) => computeBaseMetrics(candidate));
-  const maxValueIndex = bases.reduce((max, base) => Math.max(max, base.valueIndex), 0);
+  const maxValueIndex =
+    valueBenchmarkIndex !== undefined
+      ? valueBenchmarkIndex
+      : bases.reduce((max, base) => Math.max(max, base.valueIndex), 0);
 
   const scored = bases.map((base) => {
     const { candidate, ownerRating } = base;
@@ -690,9 +722,10 @@ export function searchCars(
   dataset: readonly CarSnapshot[],
   filters: SearchFilters,
   now: Date = new Date(),
+  valueBenchmarkIndex: number = buildValueBenchmark(dataset),
 ): SearchOutcome {
   const candidates = buildCandidates(dataset, filters);
-  const results = rankCandidates(candidates, filters.style, now);
+  const results = rankCandidates(candidates, filters.style, now, valueBenchmarkIndex);
   return { style: filters.style, candidateCount: candidates.length, results };
 }
 
@@ -720,7 +753,7 @@ export function scoreSelection(
     if (price) candidates.push({ car: found.car, variant: found.variant, price });
   }
 
-  return rankCandidates(candidates, style, now);
+  return rankCandidates(candidates, style, now, buildValueBenchmark(dataset));
 }
 
 export function findVariantContext(

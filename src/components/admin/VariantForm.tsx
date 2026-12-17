@@ -24,6 +24,7 @@ export type VariantFormInitial = {
   safetyRating: number;
   equipment: string;
   sourceUrl: string | null;
+  sourceCheckedAt?: string | null;
 };
 
 const SAFETY_CHOICES = [0, 1, 2, 3, 4, 5] as const;
@@ -34,12 +35,14 @@ export function VariantForm({
   variantId,
   initial,
   isDemo = false,
+  defaultSourceCheckedDate = "",
 }: {
   mode: "create" | "edit";
   carModelId: string;
   variantId?: string;
   initial?: VariantFormInitial;
   isDemo?: boolean;
+  defaultSourceCheckedDate?: string;
 }) {
   const [state, formAction] = useActionState(
     mode === "create" ? createVariantAction : updateVariantAction,
@@ -200,7 +203,19 @@ export function VariantForm({
               ? "DEMO varijanta: izvor nije obavezan i varijanta ostaje DEMO."
               : "Obavezno za stvarne podatke — npr. katalog proizvođača ili tehnička specifikacija."
           }
-          className="sm:col-span-2 lg:col-span-3"
+          className="sm:col-span-2"
+        />
+        <Field
+          name="sourceCheckedAt"
+          label="Datum provere izvora"
+          type="date"
+          required={!isDemo}
+          defaultValue={val(
+            "sourceCheckedAt",
+            initial?.sourceCheckedAt ?? (isDemo ? "" : defaultSourceCheckedDate),
+          )}
+          error={errors.sourceCheckedAt}
+          hint={isDemo ? "Opciono za DEMO varijantu." : "Kada je izvor poslednji put proveren?"}
         />
       </div>
 

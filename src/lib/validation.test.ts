@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  adminUserCreateSchema,
   carModelInputSchema,
   knownIssueInputSchema,
   priceInputSchema,
+  reviewExtraSchema,
   reviewInputSchema,
+  reviewReportSchema,
+  specCorrectionInputSchema,
   variantInputSchema,
 } from "./validation";
 
@@ -89,6 +93,34 @@ describe("Zod validacija", () => {
     expect(reviewInputSchema.safeParse({ ...base, reliability: 6 }).success).toBe(false);
     expect(reviewInputSchema.safeParse({ ...base, comfort: 0 }).success).toBe(false);
     expect(reviewInputSchema.safeParse({ ...base, text: "Prekratko" }).success).toBe(false);
+  });
+
+  it("validira dodatna polja osvrta, prijave, ispravke i administratorskog naloga", () => {
+    expect(reviewExtraSchema.safeParse({ email: "petar@example.com", repairCostEur: 250 }).success).toBe(true);
+    expect(reviewExtraSchema.safeParse({ email: "nije-email" }).success).toBe(false);
+    expect(reviewExtraSchema.safeParse({ repairCostEur: -1 }).success).toBe(false);
+
+    expect(reviewReportSchema.safeParse({ reason: "spam" }).success).toBe(true);
+    expect(reviewReportSchema.safeParse({ reason: "nepostojeci" }).success).toBe(false);
+
+    const correction = {
+      field: "hp",
+      proposedValue: "120",
+      sourceUrl: "https://example.com/izvor",
+    };
+    expect(specCorrectionInputSchema.safeParse(correction).success).toBe(true);
+    expect(specCorrectionInputSchema.safeParse({ ...correction, field: "fuel" }).success).toBe(false);
+    expect(specCorrectionInputSchema.safeParse({ ...correction, sourceUrl: "nije-url" }).success).toBe(false);
+
+    const admin = {
+      email: "ana@example.com",
+      name: "Ana Petrović",
+      role: "moderator",
+      password: "jaka-lozinka-123",
+    };
+    expect(adminUserCreateSchema.safeParse(admin).success).toBe(true);
+    expect(adminUserCreateSchema.safeParse({ ...admin, password: "kratka" }).success).toBe(false);
+    expect(adminUserCreateSchema.safeParse({ ...admin, role: "superadmin" }).success).toBe(false);
   });
 
   it("zahteva URL izvora za poznati problem i ispravnu varijantu", () => {

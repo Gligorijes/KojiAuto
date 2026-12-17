@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/admin/LoginForm";
 import { Logo } from "@/components/Logo";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
   title: "Administracija — prijava",
@@ -11,7 +12,8 @@ export const metadata: Metadata = {
 
 export default async function AdminLoginPage() {
   if (await isAdminAuthenticated()) redirect("/admin");
-  const configured = Boolean(process.env.ADMIN_PASSWORD);
+  const adminCount = await prisma.adminUser.count({ where: { active: true } });
+  const configured = adminCount > 0 && Boolean(process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD);
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-5 py-12">
@@ -36,15 +38,17 @@ export default async function AdminLoginPage() {
           Prijava za administraciju
         </h1>
         <p className="mt-2 text-sm leading-6 text-muted">
-          Prijavite se lozinkom da biste moderirali osvrte, uređivali vozila i unosili cene.
+          Prijavite se svojim administratorskim nalogom. U zavisnosti od role, možete moderirati
+          osvrte, uređivati vozila i kvarove, unositi cene i upravljati nalozima.
         </p>
 
         {configured ? (
           <LoginForm />
         ) : (
           <div className="mt-5 rounded-2xl border border-[#efc1ad] bg-[#fdf1eb] px-4 py-3 text-sm leading-6 text-[#8a2f13]">
-            Administratorska lozinka nije podešena. Dodajte <code>ADMIN_PASSWORD</code> u{" "}
-            <code>.env</code> fajl i restartujte server.
+            Nema aktivnih administratorskih naloga ili tajna sesije nije podešena. Pokrenite{" "}
+            <code>npm run db:setup</code> da biste napravili podrazumevani nalog iz{" "}
+            <code>.env</code> fajla (<code>ADMIN_EMAIL</code>, <code>ADMIN_PASSWORD</code>).
           </div>
         )}
 

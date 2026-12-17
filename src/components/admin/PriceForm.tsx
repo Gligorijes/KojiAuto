@@ -147,6 +147,16 @@ export function PriceForm({
             hint="Kratak naziv izvora koji će biti prikazan uz cenu."
           />
           <Field
+            name="region"
+            label="Region (opciono)"
+            type="text"
+            maxLength={80}
+            placeholder="npr. Beograd, Novi Sad"
+            defaultValue={val("region", "")}
+            error={errors.region}
+            hint="Ako cena važi za ceo region, ostavite prazno."
+          />
+          <Field
             name="sourceUrl"
             label="URL izvora cene"
             type="url"
@@ -155,7 +165,7 @@ export function PriceForm({
             defaultValue={val("sourceUrl", "")}
             error={errors.sourceUrl}
             hint="Obavezno za stvarne cene — link ka izvoru ili evidenciji cena."
-            className="sm:col-span-2 lg:col-span-2"
+            className="sm:col-span-2 lg:col-span-3"
           />
         </div>
 

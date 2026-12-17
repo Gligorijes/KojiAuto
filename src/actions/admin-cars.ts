@@ -3,25 +3,52 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { errorState, successState, type ActionState } from "@/lib/action-state";
-import { requireAdmin } from "@/lib/auth";
-import { fieldErrorsFromZod, formNumber, formText, snapshotFormValues } from "@/lib/forms";
+import { logAudit } from "@/lib/audit";
+import { requirePermission } from "@/lib/auth";
+import {
+  fieldErrorsFromZod,
+  formNumber,
+  formText,
+  parseDateInput,
+  snapshotFormValues,
+} from "@/lib/forms";
 import { prisma } from "@/lib/prisma";
 import { carModelInputSchema, knownIssueInputSchema, variantInputSchema } from "@/lib/validation";
 
-const CAR_FIELDS = ["make", "model", "generation", "productionFrom", "productionTo", "sourceUrl"] as const;
+const CAR_FIELDS = [
+  "make",
+  "model",
+  "generation",
+  "productionFrom",
+  "productionTo",
+  "sourceUrl",
+  "sourceCheckedAt",
+] as const;
 
 const VARIANT_FIELDS = [
   "engine",
   "fuel",
-  "hp",
   "gearbox",
   "body",
+  "hp",
   "weightKg",
   "zeroTo100Sec",
   "consumptionL100km",
   "safetyRating",
   "equipment",
   "sourceUrl",
+  "sourceCheckedAt",
+] as const;
+
+const ISSUE_FIELDS = [
+  "title",
+  "description",
+  "severity",
+  "estimatedRepairCostEur",
+  "mileageRange",
+  "sourceUrl",
+  "sourceCheckedAt",
+  "variantId",
 ] as const;
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -37,14 +64,33 @@ function revalidateCatalog(): void {
   revalidatePath("/", "layout");
 }
 
+function checkedAtField(
+  formData: FormData,
+  isDemo: boolean,
+  requiredMessage: string,
+): { value?: Date; error?: string } {
+  const raw = formText(formData, "sourceCheckedAt");
+  if (raw === "") {
+    return isDemo ? {} : { error: requiredMessage };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return { error: "Datum provere izvora nije ispravan." };
+  }
+  return { value: parseDateInput(raw) };
+}
+
+/* ------------------------------- car models ------------------------------- */
+
 export async function createCarModelAction(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const session = await requirePermission("cars");
 
   const values = snapshotFormValues(formData, CAR_FIELDS);
   const sourceUrl = formText(formData, "sourceUrl");
+  const checked = checkedAtField(formData, false, "Datum provere izvora je obavezan za stvarno vozilo.");
+
   const parsed = carModelInputSchema.safeParse({
     make: formText(formData, "make"),
     model: formText(formData, "model"),
@@ -53,11 +99,18 @@ export async function createCarModelAction(
     productionTo: formNumber(formData, "productionTo"),
     isDemo: false,
     ...(sourceUrl ? { sourceUrl } : {}),
+    ...(checked.value ? { sourceCheckedAt: checked.value } : {}),
   });
 
   if (!parsed.success) {
     return errorState("Proverite polja označena crvenom bojom.", {
-      fieldErrors: fieldErrorsFromZod(parsed.error),
+      fieldErrors: { ...fieldErrorsFromZod(parsed.error), ...(checked.error ? { sourceCheckedAt: checked.error } : {}) },
+      values,
+    });
+  }
+  if (checked.error) {
+    return errorState("Proverite polja označena crvenom bojom.", {
+      fieldErrors: { sourceCheckedAt: checked.error },
       values,
     });
   }
@@ -73,6 +126,7 @@ export async function createCarModelAction(
         productionTo: parsed.data.productionTo,
         isDemo: false,
         sourceUrl: parsed.data.sourceUrl ?? null,
+        sourceCheckedAt: checked.value ?? null,
       },
       select: { id: true },
     });
@@ -87,6 +141,14 @@ export async function createCarModelAction(
     throw error;
   }
 
+  await logAudit({
+    actor: session.user,
+    action: "car.create",
+    entityType: "car_model",
+    entityId: createdId,
+    summary: `Kreirano vozilo ${parsed.data.make} ${parsed.data.model} ${parsed.data.generation}.`,
+  });
+
   revalidateCatalog();
   redirect(`/admin/vozila/${createdId}`);
 }
@@ -95,7 +157,7 @@ export async function updateCarModelAction(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const session = await requirePermission("cars");
 
   const id = formText(formData, "id");
   const values = snapshotFormValues(formData, CAR_FIELDS);
@@ -105,6 +167,12 @@ export async function updateCarModelAction(
   }
 
   const sourceUrl = formText(formData, "sourceUrl");
+  const checked = checkedAtField(
+    formData,
+    existing.isDemo,
+    "Datum provere izvora je obavezan za stvarne podatke.",
+  );
+
   const parsed = carModelInputSchema.safeParse({
     make: formText(formData, "make"),
     model: formText(formData, "model"),
@@ -113,11 +181,18 @@ export async function updateCarModelAction(
     productionTo: formNumber(formData, "productionTo"),
     isDemo: existing.isDemo,
     ...(sourceUrl ? { sourceUrl } : {}),
+    ...(checked.value ? { sourceCheckedAt: checked.value } : {}),
   });
 
   if (!parsed.success) {
     return errorState("Proverite polja označena crvenom bojom.", {
-      fieldErrors: fieldErrorsFromZod(parsed.error),
+      fieldErrors: { ...fieldErrorsFromZod(parsed.error), ...(checked.error ? { sourceCheckedAt: checked.error } : {}) },
+      values,
+    });
+  }
+  if (checked.error) {
+    return errorState("Proverite polja označena crvenom bojom.", {
+      fieldErrors: { sourceCheckedAt: checked.error },
       values,
     });
   }
@@ -132,6 +207,7 @@ export async function updateCarModelAction(
         productionFrom: parsed.data.productionFrom,
         productionTo: parsed.data.productionTo,
         sourceUrl: sourceUrl || null,
+        sourceCheckedAt: checked.value ?? null,
       },
     });
   } catch (error) {
@@ -144,6 +220,30 @@ export async function updateCarModelAction(
     throw error;
   }
 
+  await logAudit({
+    actor: session.user,
+    action: "car.update",
+    entityType: "car_model",
+    entityId: existing.id,
+    summary: `Izmenjen model ${existing.make} ${existing.model} ${existing.generation}.`,
+    details: {
+      before: {
+        make: existing.make,
+        model: existing.model,
+        generation: existing.generation,
+        productionFrom: existing.productionFrom,
+        productionTo: existing.productionTo,
+      },
+      after: {
+        make: parsed.data.make,
+        model: parsed.data.model,
+        generation: parsed.data.generation,
+        productionFrom: parsed.data.productionFrom,
+        productionTo: parsed.data.productionTo,
+      },
+    },
+  });
+
   revalidateCatalog();
   return successState(
     existing.isDemo
@@ -152,7 +252,9 @@ export async function updateCarModelAction(
   );
 }
 
-function parseVariantForm(formData: FormData, isDemo: boolean) {
+/* --------------------------------- variants -------------------------------- */
+
+function parseVariantForm(formData: FormData, isDemo: boolean, checkedAt: Date | undefined) {
   const sourceUrl = formText(formData, "sourceUrl");
   return variantInputSchema.safeParse({
     engine: formText(formData, "engine"),
@@ -167,6 +269,7 @@ function parseVariantForm(formData: FormData, isDemo: boolean) {
     equipment: formText(formData, "equipment"),
     isDemo,
     ...(sourceUrl ? { sourceUrl } : {}),
+    ...(checkedAt ? { sourceCheckedAt: checkedAt } : {}),
   });
 }
 
@@ -174,7 +277,7 @@ export async function createVariantAction(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const session = await requirePermission("cars");
 
   const carModelId = formText(formData, "carModelId");
   const values = snapshotFormValues(formData, VARIANT_FIELDS);
@@ -189,16 +292,23 @@ export async function createVariantAction(
     );
   }
 
-  const parsed = parseVariantForm(formData, false);
+  const checked = checkedAtField(formData, false, "Datum provere izvora je obavezan za stvarnu varijantu.");
+  const parsed = parseVariantForm(formData, false, checked.value);
   if (!parsed.success) {
     return errorState("Proverite polja označena crvenom bojom.", {
-      fieldErrors: fieldErrorsFromZod(parsed.error),
+      fieldErrors: { ...fieldErrorsFromZod(parsed.error), ...(checked.error ? { sourceCheckedAt: checked.error } : {}) },
+      values,
+    });
+  }
+  if (checked.error) {
+    return errorState("Proverite polja označena crvenom bojom.", {
+      fieldErrors: { sourceCheckedAt: checked.error },
       values,
     });
   }
 
   try {
-    await prisma.variant.create({
+    const created = await prisma.variant.create({
       data: {
         carModelId: car.id,
         engine: parsed.data.engine,
@@ -213,7 +323,17 @@ export async function createVariantAction(
         equipment: parsed.data.equipment,
         isDemo: false,
         sourceUrl: parsed.data.sourceUrl ?? null,
+        sourceCheckedAt: checked.value ?? null,
       },
+      select: { id: true },
+    });
+
+    await logAudit({
+      actor: session.user,
+      action: "variant.create",
+      entityType: "variant",
+      entityId: created.id,
+      summary: `Dodata varijanta ${parsed.data.engine} (${parsed.data.hp} ks) za ${car.make} ${car.model} ${car.generation}.`,
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {
@@ -233,19 +353,33 @@ export async function updateVariantAction(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const session = await requirePermission("cars");
 
   const id = formText(formData, "id");
   const values = snapshotFormValues(formData, VARIANT_FIELDS);
-  const existing = await prisma.variant.findUnique({ where: { id } });
+  const existing = await prisma.variant.findUnique({
+    where: { id },
+    include: { carModel: { select: { make: true, model: true, generation: true } } },
+  });
   if (!existing) {
     return errorState("Varijanta više ne postoji u bazi.", { values });
   }
 
-  const parsed = parseVariantForm(formData, existing.isDemo);
+  const checked = checkedAtField(
+    formData,
+    existing.isDemo,
+    "Datum provere izvora je obavezan za stvarne podatke.",
+  );
+  const parsed = parseVariantForm(formData, existing.isDemo, checked.value);
   if (!parsed.success) {
     return errorState("Proverite polja označena crvenom bojom.", {
-      fieldErrors: fieldErrorsFromZod(parsed.error),
+      fieldErrors: { ...fieldErrorsFromZod(parsed.error), ...(checked.error ? { sourceCheckedAt: checked.error } : {}) },
+      values,
+    });
+  }
+  if (checked.error) {
+    return errorState("Proverite polja označena crvenom bojom.", {
+      fieldErrors: { sourceCheckedAt: checked.error },
       values,
     });
   }
@@ -265,6 +399,7 @@ export async function updateVariantAction(
         safetyRating: parsed.data.safetyRating,
         equipment: parsed.data.equipment,
         sourceUrl: formText(formData, "sourceUrl") || null,
+        sourceCheckedAt: checked.value ?? null,
       },
     });
   } catch (error) {
@@ -277,6 +412,32 @@ export async function updateVariantAction(
     throw error;
   }
 
+  await logAudit({
+    actor: session.user,
+    action: "variant.update",
+    entityType: "variant",
+    entityId: existing.id,
+    summary: `Izmenjena varijanta ${existing.engine} za ${existing.carModel.make} ${existing.carModel.model} ${existing.carModel.generation}.`,
+    details: {
+      before: {
+        engine: existing.engine,
+        hp: existing.hp,
+        weightKg: existing.weightKg,
+        zeroTo100Sec: existing.zeroTo100Sec,
+        consumptionL100km: existing.consumptionL100km,
+        safetyRating: existing.safetyRating,
+      },
+      after: {
+        engine: parsed.data.engine,
+        hp: parsed.data.hp,
+        weightKg: parsed.data.weightKg,
+        zeroTo100Sec: parsed.data.zeroTo100Sec,
+        consumptionL100km: parsed.data.consumptionL100km,
+        safetyRating: parsed.data.safetyRating,
+      },
+    },
+  });
+
   revalidateCatalog();
   return successState(
     existing.isDemo
@@ -286,36 +447,37 @@ export async function updateVariantAction(
 }
 
 export async function deleteVariantAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const session = await requirePermission("cars");
 
   const id = formText(formData, "variantId");
   if (!id) return;
 
   const variant = await prisma.variant.findUnique({
     where: { id },
-    include: { carModel: { select: { isDemo: true } } },
+    include: { carModel: { select: { make: true, model: true, generation: true, isDemo: true } } },
   });
-  // DEMO data and real data never mix: DEMO variants cannot be deleted from the admin panel.
   if (!variant || variant.isDemo || variant.carModel.isDemo) return;
 
   await prisma.variant.delete({ where: { id: variant.id } });
+
+  await logAudit({
+    actor: session.user,
+    action: "variant.delete",
+    entityType: "variant",
+    entityId: variant.id,
+    summary: `Obrisana varijanta ${variant.engine} za ${variant.carModel.make} ${variant.carModel.model} ${variant.carModel.generation}.`,
+  });
+
   revalidateCatalog();
 }
 
-const ISSUE_FIELDS = [
-  "title",
-  "description",
-  "severity",
-  "estimatedRepairCostEur",
-  "sourceUrl",
-  "variantId",
-] as const;
+/* ------------------------------ known issues ------------------------------- */
 
 export async function createKnownIssueAction(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const session = await requirePermission("cars");
 
   const carModelId = formText(formData, "carModelId");
   const values = snapshotFormValues(formData, ISSUE_FIELDS);
@@ -334,18 +496,29 @@ export async function createKnownIssueAction(
   }
 
   const variantIdRaw = formText(formData, "variantId");
+  const checked = checkedAtField(formData, false, "Datum provere izvora je obavezan za stvarni kvar.");
+  const mileageRange = formText(formData, "mileageRange");
+
   const parsed = knownIssueInputSchema.safeParse({
     title: formText(formData, "title"),
     description: formText(formData, "description"),
     severity: formText(formData, "severity"),
     estimatedRepairCostEur: formNumber(formData, "estimatedRepairCostEur"),
+    ...(mileageRange ? { mileageRange } : {}),
     sourceUrl: formText(formData, "sourceUrl"),
+    ...(checked.value ? { sourceCheckedAt: checked.value } : {}),
     isDemo: false,
   });
 
   if (!parsed.success) {
     return errorState("Proverite polja označena crvenom bojom.", {
-      fieldErrors: fieldErrorsFromZod(parsed.error),
+      fieldErrors: { ...fieldErrorsFromZod(parsed.error), ...(checked.error ? { sourceCheckedAt: checked.error } : {}) },
+      values,
+    });
+  }
+  if (checked.error) {
+    return errorState("Proverite polja označena crvenom bojom.", {
+      fieldErrors: { sourceCheckedAt: checked.error },
       values,
     });
   }
@@ -357,7 +530,7 @@ export async function createKnownIssueAction(
     });
   }
 
-  await prisma.knownIssue.create({
+  const created = await prisma.knownIssue.create({
     data: {
       carModelId: car.id,
       variantId: variantIdRaw === "" ? null : variantIdRaw,
@@ -365,9 +538,20 @@ export async function createKnownIssueAction(
       description: parsed.data.description,
       severity: parsed.data.severity,
       estimatedRepairCostEur: parsed.data.estimatedRepairCostEur,
+      mileageRange: parsed.data.mileageRange ?? null,
       sourceUrl: parsed.data.sourceUrl,
+      sourceCheckedAt: checked.value ?? null,
       isDemo: false,
     },
+    select: { id: true },
+  });
+
+  await logAudit({
+    actor: session.user,
+    action: "issue.create",
+    entityType: "known_issue",
+    entityId: created.id,
+    summary: `Dodat poznati kvar „${parsed.data.title}“ za ${car.make} ${car.model} ${car.generation}.`,
   });
 
   revalidateCatalog();
@@ -375,18 +559,26 @@ export async function createKnownIssueAction(
 }
 
 export async function deleteKnownIssueAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const session = await requirePermission("cars");
 
   const id = formText(formData, "issueId");
   if (!id) return;
 
   const issue = await prisma.knownIssue.findUnique({
     where: { id },
-    include: { carModel: { select: { isDemo: true } } },
+    include: { carModel: { select: { make: true, model: true, isDemo: true } } },
   });
-  // DEMO known issues stay as seeded; only real issues can be deleted here.
   if (!issue || issue.isDemo || issue.carModel.isDemo) return;
 
   await prisma.knownIssue.delete({ where: { id: issue.id } });
+
+  await logAudit({
+    actor: session.user,
+    action: "issue.delete",
+    entityType: "known_issue",
+    entityId: issue.id,
+    summary: `Obrisan poznati kvar „${issue.title}“ za ${issue.carModel.make} ${issue.carModel.model}.`,
+  });
+
   revalidateCatalog();
 }

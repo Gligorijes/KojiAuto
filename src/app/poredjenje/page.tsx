@@ -6,6 +6,7 @@ import { CompareEmptyRedirect } from "@/components/compare/CompareEmptyRedirect"
 import { CompareRemoveButton } from "@/components/compare/CompareRemoveButton";
 import { ScoreChips } from "@/components/RankedCarCard";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/form/styles";
+import { ShareButton } from "@/components/ShareButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { getCatalog } from "@/lib/cars";
@@ -79,7 +80,10 @@ function parseCompareParam(value: string | undefined): SelectionItem[] {
 function PriceSourceCell({ price }: { price: PriceSnapshot }) {
   return (
     <span className="inline-flex flex-col gap-1">
-      <span>{price.source}</span>
+      <span>
+        {price.source}
+        {price.region ? ` · ${price.region}` : ""}
+      </span>
       {price.isDemo ? (
         <span className="text-xs text-muted">DEMO cena (nije stvarna ponuda)</span>
       ) : price.sourceUrl ? (
@@ -139,7 +143,7 @@ export default async function ComparePage({
       <div className="min-h-screen">
         <SiteHeader />
         <CompareEmptyRedirect />
-        <main className="mx-auto max-w-3xl px-5 pt-12 sm:px-8">
+        <main id="sadrzaj" className="mx-auto max-w-3xl px-5 pt-12 sm:px-8">
           <div className="rounded-[28px] border border-line bg-surface p-6 text-center sm:p-10">
             <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-moss">
               Poređenje automobila
@@ -202,7 +206,7 @@ export default async function ComparePage({
       <div className="min-h-screen">
         <SiteHeader />
         <CompareEmptyRedirect />
-        <main className="mx-auto max-w-3xl px-5 pt-12 sm:px-8">
+        <main id="sadrzaj" className="mx-auto max-w-3xl px-5 pt-12 sm:px-8">
           <div className="rounded-[28px] border border-line bg-surface p-6 text-center sm:p-10">
             <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
               Izaberite 2 ili 3 automobila za poređenje
@@ -430,7 +434,7 @@ export default async function ComparePage({
     <div className="min-h-screen">
       <SiteHeader />
 
-      <main className="mx-auto max-w-6xl px-5 pt-6 sm:px-8">
+      <main id="sadrzaj" className="mx-auto max-w-6xl px-5 pt-6 sm:px-8">
         <nav aria-label="Putanja" className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
           <Link href="/" className="transition-colors hover:text-ink">
             Početna
@@ -449,13 +453,16 @@ export default async function ComparePage({
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
               Ista pravila važe kao na listi: prvo podaci, zatim ocena za izabrani stil.{" "}
-              {styleDescriptions[style]} Vrednost za novac se ovde računa u odnosu na automobile u
-              ovom poređenju.
+              {styleDescriptions[style]} Vrednost za novac se računa u odnosu na sve automobile u
+              bazi, pa je ista kao na listi rezultata i na stranici automobila.
             </p>
           </div>
-          <Link href="/#rezultati" className={`${secondaryButtonClass} shrink-0`}>
-            Promeni izbor na listi
-          </Link>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <ShareButton label="Podeli poređenje" />
+            <Link href="/#rezultati" className={secondaryButtonClass}>
+              Promeni izbor na listi
+            </Link>
+          </div>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-1.5">
@@ -582,7 +589,8 @@ export default async function ComparePage({
           </div>
           <p className="mt-3 text-xs leading-5 text-muted">
             Tabela je šira od mobilnog ekrana — pomerite je vodoravno za detalje. Ocene i prednosti
-            se odnose na izabrani stil „{styleLabels[style]}“ i automobile u ovom poređenju.
+            se odnose na izabrani stil „{styleLabels[style]}“ i automobile u ovom poređenju, dok je
+            vrednost za novac izračunata prema celoj bazi vozila.
           </p>
         </section>
       </main>

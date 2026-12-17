@@ -17,8 +17,9 @@ export const getCatalog = cache(async (): Promise<CarSnapshot[]> => {
         variants: {
           include: {
             reviews: {
-              where: { approved: true },
+              where: { approved: true, deletedAt: null },
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              include: { _count: { select: { helpfulVotes: true } } },
             },
           },
         },
@@ -50,6 +51,8 @@ export const getCatalog = cache(async (): Promise<CarSnapshot[]> => {
           estimatedRepairCostEur: issue.estimatedRepairCostEur,
           sourceUrl: issue.sourceUrl,
           isDemo: issue.isDemo,
+          mileageRange: issue.mileageRange,
+          sourceCheckedAt: issue.sourceCheckedAt,
         }));
 
       const reviews: ReviewSnapshot[] = variant.reviews.map((review) => ({
@@ -65,6 +68,11 @@ export const getCatalog = cache(async (): Promise<CarSnapshot[]> => {
         monthsOwned: review.monthsOwned,
         isDemo: review.isDemo,
         createdAt: review.createdAt,
+        verifiedOwner: review.verifiedOwner,
+        repairDescription: review.repairDescription,
+        repairCostEur: review.repairCostEur,
+        photoPath: review.photoPath,
+        helpfulCount: review._count.helpfulVotes,
       }));
 
       return {
@@ -81,6 +89,7 @@ export const getCatalog = cache(async (): Promise<CarSnapshot[]> => {
         equipment: variant.equipment,
         isDemo: variant.isDemo,
         sourceUrl: variant.sourceUrl,
+        sourceCheckedAt: variant.sourceCheckedAt,
         prices: pricesByVariant.get(variant.id) ?? [],
         reviews,
         issues,
@@ -96,6 +105,7 @@ export const getCatalog = cache(async (): Promise<CarSnapshot[]> => {
       productionTo: car.productionTo,
       isDemo: car.isDemo,
       sourceUrl: car.sourceUrl,
+      sourceCheckedAt: car.sourceCheckedAt,
       variants,
     };
   });

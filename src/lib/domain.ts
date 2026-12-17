@@ -36,3 +36,29 @@ export const MIN_REVIEWS_FOR_RATING = 5;
 export const OUTDATED_PRICE_AFTER_DAYS = 30;
 
 export const DAY_MS = 86_400_000;
+
+/** Admin account roles. */
+export const ADMIN_ROLES = ["admin", "editor", "moderator"] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+/** Variant fields that buyers may suggest correcting. */
+export const CORRECTION_FIELDS = [
+  "engine",
+  "hp",
+  "weightKg",
+  "zeroTo100Sec",
+  "consumptionL100km",
+  "safetyRating",
+  "equipment",
+] as const;
+export type CorrectionField = (typeof CORRECTION_FIELDS)[number];
+
+/** Reasons for reporting an abusive or fake review. */
+export const REVIEW_REPORT_REASONS = [
+  "spam",
+  "uvredljivo",
+  "lazne_informacije",
+  "kopiran_tekst",
+  "drugo",
+] as const;
+export type ReviewReportReason = (typeof REVIEW_REPORT_REASONS)[number];

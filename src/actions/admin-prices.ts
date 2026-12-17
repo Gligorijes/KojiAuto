@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { errorState, successState, type ActionState } from "@/lib/action-state";
-import { requireAdmin } from "@/lib/auth";
+import { logAudit } from "@/lib/audit";
+import { requirePermission } from "@/lib/auth";
 import { DAY_MS } from "@/lib/domain";
 import { plural } from "@/lib/format";
 import {
@@ -12,8 +13,9 @@ import {
   parseDateInput,
   snapshotFormValues,
 } from "@/lib/forms";
-import { parsePriceCsv } from "@/lib/price-csv";
+import { parsePriceCsv, type PriceCsvMapping } from "@/lib/price-csv";
 import { prisma } from "@/lib/prisma";
+import { runSavedSearchCheck } from "@/lib/saved-searches";
 import { priceInputSchema } from "@/lib/validation";
 
 const PRICE_FIELDS = [
@@ -25,10 +27,10 @@ const PRICE_FIELDS = [
   "adsCount",
   "source",
   "sourceUrl",
+  "region",
   "date",
 ] as const;
 
-const MAX_CSV_FILE_BYTES = 512 * 1024;
 const MAX_SHOWN_CSV_ERRORS = 25;
 
 function revalidateCatalog(): void {
@@ -39,11 +41,19 @@ function formDate(value: string): Date | string {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? parseDateInput(value) : value;
 }
 
+async function notifySavedSearches(): Promise<void> {
+  try {
+    await runSavedSearchCheck();
+  } catch (error) {
+    console.error("Provera sačuvanih pretraga nije uspela:", error);
+  }
+}
+
 export async function savePriceAction(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const session = await requirePermission("prices");
 
   const values = snapshotFormValues(formData, PRICE_FIELDS);
   const variantId = formText(formData, "variantId");
@@ -67,6 +77,7 @@ export async function savePriceAction(
     });
   }
 
+  const region = formText(formData, "region");
   const parsed = priceInputSchema.safeParse({
     modelYear: formNumber(formData, "modelYear"),
     minEur: formNumber(formData, "minEur"),
@@ -75,6 +86,7 @@ export async function savePriceAction(
     adsCount: formNumber(formData, "adsCount"),
     source: formText(formData, "source"),
     sourceUrl: formText(formData, "sourceUrl"),
+    ...(region ? { region } : {}),
     date: formDate(formText(formData, "date")),
     isDemo: false,
   });
@@ -104,7 +116,7 @@ export async function savePriceAction(
   }
 
   // Prices entered by the admin are real data, never DEMO.
-  await prisma.price.create({
+  const created = await prisma.price.create({
     data: {
       variantId: variant.id,
       modelYear: parsed.data.modelYear,
@@ -114,11 +126,23 @@ export async function savePriceAction(
       adsCount: parsed.data.adsCount,
       source: parsed.data.source,
       sourceUrl: parsed.data.sourceUrl ?? null,
+      region: parsed.data.region ?? null,
       date: parsed.data.date,
       isDemo: false,
     },
+    select: { id: true },
   });
 
+  await logAudit({
+    actor: session.user,
+    action: "price.create",
+    entityType: "price",
+    entityId: created.id,
+    summary: `Uneta cena za ${variant.engine} (${parsed.data.modelYear}): medijana ${parsed.data.medianEur} €.`,
+    details: { variantId: variant.id, ...parsed.data },
+  });
+
+  await notifySavedSearches();
   revalidateCatalog();
   return successState(
     `Cena za ${variant.engine} (${parsed.data.modelYear}) je uneta. Pojaviće se u pretrazi i na stranici automobila.`,
@@ -126,16 +150,29 @@ export async function savePriceAction(
 }
 
 export async function deletePriceAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const session = await requirePermission("prices");
 
   const id = formText(formData, "priceId");
   if (!id) return;
 
-  const price = await prisma.price.findUnique({ where: { id }, select: { id: true, isDemo: true } });
+  const price = await prisma.price.findUnique({
+    where: { id },
+    select: { id: true, isDemo: true, deletedAt: true, modelYear: true, medianEur: true, variantId: true },
+  });
   // DEMO prices are managed only by the seed script and cannot be deleted here.
-  if (!price || price.isDemo) return;
+  if (!price || price.isDemo || price.deletedAt) return;
 
-  await prisma.price.delete({ where: { id: price.id } });
+  await prisma.price.update({ where: { id: price.id }, data: { deletedAt: new Date() } });
+
+  await logAudit({
+    actor: session.user,
+    action: "price.delete",
+    entityType: "price",
+    entityId: price.id,
+    summary: `Obrisana cena (soft delete) za varijantu ${price.variantId}, ${price.modelYear}.: ${price.medianEur} €.`,
+  });
+
+  await notifySavedSearches();
   revalidateCatalog();
 }
 
@@ -143,24 +180,25 @@ export async function importPricesCsvAction(
   _prevState: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireAdmin();
+  const session = await requirePermission("prices");
 
-  const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) {
+  const csvText = formText(formData, "csvText");
+  if (csvText === "") {
     return errorState("Izaberite CSV fajl za uvoz.");
   }
-  if (file.size > MAX_CSV_FILE_BYTES) {
-    return errorState("CSV fajl je prevelik (najviše 512 KB).");
-  }
-  if (!file.name.toLowerCase().endsWith(".csv")) {
-    return errorState("Izaberite fajl sa .csv ekstenzijom.");
-  }
 
-  let text: string;
-  try {
-    text = await file.text();
-  } catch {
-    return errorState("CSV fajl nije moguće pročitati.");
+  let mapping: PriceCsvMapping | undefined;
+  const mappingRaw = formText(formData, "mapping");
+  if (mappingRaw !== "") {
+    try {
+      const parsedMapping: unknown = JSON.parse(mappingRaw);
+      if (typeof parsedMapping !== "object" || parsedMapping === null || Array.isArray(parsedMapping)) {
+        throw new Error("Mapping nije objekat.");
+      }
+      mapping = parsedMapping as PriceCsvMapping;
+    } catch {
+      return errorState("Mapiranje kolona nije ispravno. Pokušajte ponovo.");
+    }
   }
 
   const variantRows = await prisma.variant.findMany({
@@ -177,7 +215,7 @@ export async function importPricesCsvAction(
     ]),
   );
 
-  const result = parsePriceCsv(text, variantsById, new Date());
+  const result = parsePriceCsv(csvText, variantsById, new Date(), mapping);
   if (result.errors.length > 0) {
     const shown = result.errors.slice(0, MAX_SHOWN_CSV_ERRORS);
     if (result.errors.length > shown.length) {
@@ -195,8 +233,8 @@ export async function importPricesCsvAction(
 
   const now = Date.now();
   const rows = result.rows;
-  const alreadyFuture = rows.find((row) => row.date.getTime() > now + DAY_MS);
-  if (alreadyFuture) {
+  const futureRow = rows.find((row) => row.date.getTime() > now + DAY_MS);
+  if (futureRow) {
     return errorState("CSV nije uvezen: datum cene ne može biti u budućnosti.");
   }
 
@@ -210,11 +248,26 @@ export async function importPricesCsvAction(
       adsCount: row.adsCount,
       source: row.source,
       sourceUrl: row.sourceUrl ?? null,
+      region: row.region ?? null,
       date: row.date,
       isDemo: false,
     })),
   });
 
+  await logAudit({
+    actor: session.user,
+    action: "price.import_csv",
+    entityType: "price",
+    summary: `CSV uvoz: uvezeno ${plural(rows.length, { one: "cena", few: "cene", many: "cena" })}.`,
+    details: {
+      count: rows.length,
+      sumMedianEur: rows.reduce((sum, row) => sum + row.medianEur, 0),
+      sources: [...new Set(rows.map((row) => row.source))].slice(0, 10),
+      mapping: mapping ?? "automatski",
+    },
+  });
+
+  await notifySavedSearches();
   revalidateCatalog();
   return successState(
     `Uspešno je uvezeno ${plural(rows.length, { one: "cena", few: "cene", many: "cena" })} iz CSV fajla.`,

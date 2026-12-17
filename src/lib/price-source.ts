@@ -21,6 +21,7 @@ export type PriceSnapshot = {
   adsCount: number;
   source: string;
   sourceUrl: string | null;
+  region: string | null;
   date: Date;
   isDemo: boolean;
   createdAt: Date;
@@ -48,6 +49,7 @@ export class DatabasePriceSource implements PriceSource {
 
     const rows = await prisma.price.findMany({
       where: {
+        deletedAt: null,
         ...(query.variantIds ? { variantId: { in: [...query.variantIds] } } : {}),
         ...(query.since ? { date: { gte: query.since } } : {}),
       },
@@ -64,6 +66,7 @@ export class DatabasePriceSource implements PriceSource {
       adsCount: row.adsCount,
       source: row.source,
       sourceUrl: row.sourceUrl,
+      region: row.region,
       date: row.date,
       isDemo: row.isDemo,
       createdAt: row.createdAt,

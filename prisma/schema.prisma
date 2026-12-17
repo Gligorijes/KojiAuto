@@ -13,18 +13,20 @@ datasource db {
 }
 
 model CarModel {
-  id             String   @id @default(cuid())
-  make           String
-  model          String
-  generation     String
-  productionFrom Int
-  productionTo   Int
+  id              String    @id @default(cuid())
+  make            String
+  model           String
+  generation      String
+  productionFrom  Int
+  productionTo    Int
   /// DEMO rows are fictional sample data. Never present them as real facts.
-  isDemo         Boolean  @default(false)
+  isDemo          Boolean   @default(false)
   /// Required for real facts by application validation; DEMO rows use reserved example.invalid URLs.
-  sourceUrl      String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  sourceUrl       String?
+  /// When the real source was last checked by an editor (optional for DEMO).
+  sourceCheckedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   variants    Variant[]
   knownIssues KnownIssue[]
@@ -33,88 +35,132 @@ model CarModel {
 }
 
 model Variant {
-  id                String   @id @default(cuid())
-  carModelId        String
-  carModel          CarModel @relation(fields: [carModelId], references: [id], onDelete: Cascade)
+  id                   String    @id @default(cuid())
+  carModelId           String
+  carModel             CarModel  @relation(fields: [carModelId], references: [id], onDelete: Cascade)
   /// Engine designation, e.g. "1.6 TDI" or "2.0d (320d)".
-  engine            String
+  engine               String
   /// Stable code: petrol | diesel | hybrid | lpg | electric
-  fuel              String
-  hp                Int
+  fuel                 String
+  hp                   Int
   /// Stable code: manual | automatic
-  gearbox           String
+  gearbox              String
   /// Stable code: hatchback | sedan | wagon | suv | mpv | coupe
-  body              String
-  weightKg          Int
-  zeroTo100Sec      Float
+  body                 String
+  weightKg             Int
+  zeroTo100Sec         Float
   /// Combined consumption in l/100 km (for electric variants, kWh/100 km).
-  consumptionL100km Float
+  consumptionL100km    Float
   /// Euro NCAP star rating, 0-5 (0 = not rated).
-  safetyRating      Int
+  safetyRating         Int
   /// Semicolon-separated list of equipment items, e.g. "Klima uređaj; Tempomat".
-  equipment         String
-  isDemo            Boolean  @default(false)
-  sourceUrl         String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  equipment            String
+  isDemo               Boolean   @default(false)
+  sourceUrl            String?
+  sourceCheckedAt      DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  prices      Price[]
-  reviews     Review[]
-  knownIssues KnownIssue[]
+  prices          Price[]
+  reviews         Review[]
+  knownIssues     KnownIssue[]
+  specCorrections SpecCorrection[]
 
   @@unique([carModelId, engine, fuel, gearbox, hp])
   @@index([fuel, gearbox, body])
 }
 
 model KnownIssue {
-  id                     String   @id @default(cuid())
-  carModelId             String
-  carModel               CarModel @relation(fields: [carModelId], references: [id], onDelete: Cascade)
+  id                      String    @id @default(cuid())
+  carModelId              String
+  carModel                CarModel  @relation(fields: [carModelId], references: [id], onDelete: Cascade)
   /// Optional: when set, the issue applies only to this variant (engine/gearbox specific).
-  variantId              String?
-  variant                Variant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  title                  String
-  description            String
+  variantId               String?
+  variant                 Variant?  @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  title                   String
+  description             String
   /// Stable code: low | medium | high
-  severity               String
-  estimatedRepairCostEur Int
-  sourceUrl              String
-  isDemo                 Boolean  @default(false)
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  severity                String
+  estimatedRepairCostEur  Int
+  /// Free-text typical mileage range when the issue usually appears, e.g. "150.000-220.000 km".
+  mileageRange            String?
+  sourceUrl               String
+  sourceCheckedAt         DateTime?
+  isDemo                  Boolean   @default(false)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
   @@index([carModelId])
   @@index([variantId])
 }
 
 model Review {
-  id                String   @id @default(cuid())
-  variantId         String
-  variant           Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  author            String
+  id                  String    @id @default(cuid())
+  variantId           String
+  variant             Variant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  author              String
   /// Ratings are integers from 1 to 5; for every rating, 5 is the best result.
   /// runningCosts: 5 = very low running costs, 1 = very high running costs.
-  reliability       Int
-  runningCosts      Int
-  comfort           Int
-  performance       Int
-  partsAvailability Int
-  text              String
+  reliability         Int
+  runningCosts        Int
+  comfort             Int
+  performance         Int
+  partsAvailability   Int
+  text                String
   /// Owner's mileage in kilometres at the time of writing.
-  mileage           Int
-  monthsOwned       Int
-  approved          Boolean  @default(false)
-  isDemo            Boolean  @default(false)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  mileage             Int
+  monthsOwned         Int
+  approved            Boolean   @default(false)
+  isDemo              Boolean   @default(false)
+  /// Optional private email for owner verification and approval notifications. Never shown publicly.
+  email               String?
+  /// True after the owner confirms the email via the verification link.
+  verifiedOwner       Boolean   @default(false)
+  verificationToken   String?   @unique
+  /// Optional structured repair experience.
+  repairDescription   String?
+  repairCostEur       Int?
+  /// Optional uploaded photo path (relative URL under /uploads/reviews).
+  photoPath           String?
+  /// Soft delete: hidden from public and admin lists, kept for audit/history.
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  @@index([variantId, approved])
+  helpfulVotes HelpfulVote[]
+  reports      ReviewReport[]
+
+  @@index([variantId, approved, deletedAt])
+}
+
+model HelpfulVote {
+  id        String   @id @default(cuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  /// Hash of the anonymous voter cookie + review id; no IP address is stored.
+  voterKey  String
+  createdAt DateTime @default(now())
+
+  @@unique([reviewId, voterKey])
+  @@index([reviewId])
+}
+
+model ReviewReport {
+  id        String   @id @default(cuid())
+  reviewId  String
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reason    String
+  note      String?
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([reviewId, resolved])
 }
 
 model Price {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   variantId  String
-  variant    Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  variant    Variant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
   modelYear  Int
   /// All amounts in EUR. medianEur is the reference price used for budget filtering.
   minEur     Int
@@ -124,11 +170,120 @@ model Price {
   /// Where the price snapshot comes from, e.g. "Ručni unos" or "CSV uvoz".
   source     String
   sourceUrl  String?
+  /// Optional region/city for the snapshot.
+  region     String?
   /// Date the price snapshot was collected. Older than 30 days is treated as outdated.
   date       DateTime
-  isDemo     Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  isDemo     Boolean   @default(false)
+  /// Soft delete for real prices: hidden from app, kept for audit/history.
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([variantId, modelYear, date])
+}
+
+model AdminUser {
+  id                   String    @id @default(cuid())
+  email                String    @unique
+  name                 String
+  passwordHash         String
+  /// Stable code: admin | editor | moderator
+  role                 String    @default("editor")
+  totpSecret           String?
+  totpEnabled          Boolean   @default(false)
+  active               Boolean   @default(true)
+  failedLoginAttempts  Int       @default(0)
+  lockedUntil          DateTime?
+  lastLoginAt          DateTime?
+  /// Incremented on password/role/deactivation changes to invalidate existing sessions.
+  sessionVersion       Int       @default(0)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorEmail String
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  /// Optional JSON string with additional details (before/after values etc.).
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model SavedSearch {
+  id                  String    @id @default(cuid())
+  email               String
+  /// Canonical query string without leading "?", e.g. "stil=best_buy&budzet=12000".
+  query               String
+  token               String    @unique
+  /// JSON signature of the last seen result set, used to detect new/changed matches.
+  lastResultSignature String?
+  lastResultCount     Int       @default(0)
+  lastCheckedAt       DateTime?
+  lastNotifiedAt      DateTime?
+  unsubscribedAt      DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([email])
+}
+
+model EmailOutbox {
+  id        String    @id @default(cuid())
+  to        String
+  subject   String
+  text      String
+  /// Stable code: review_verification | review_approved | saved_search | saved_search_test
+  kind      String
+  /// pending | sent | logged (no provider configured, written to dev outbox) | failed
+  status    String    @default("pending")
+  error     String?
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  @@index([createdAt])
+}
+
+model SpecCorrection {
+  id            String    @id @default(cuid())
+  variantId     String
+  variant       Variant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  /// Variant field name: engine | hp | weightKg | zeroTo100Sec | consumptionL100km | safetyRating | equipment
+  field         String
+  currentValue  String
+  proposedValue String
+  sourceUrl     String
+  note          String?
+  email         String?
+  /// pending | approved | rejected
+  status        String    @default("pending")
+  createdAt     DateTime  @default(now())
+  reviewedAt    DateTime?
+  reviewedBy    String?
+
+  @@index([status, createdAt])
+  @@index([variantId])
+}
+
+model SearchLog {
+  id          String   @id @default(cuid())
+  style       String
+  maxBudget   Int?
+  maxHp       Int?
+  fuel        String?
+  gearbox     String?
+  body        String?
+  minYear     Int?
+  resultCount Int
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
 }

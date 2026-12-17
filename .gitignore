@@ -24,6 +24,19 @@ prisma/dev.db-journal
 prisma/*.db
 prisma/*.db-journal
 
+# uploads & local backups
+public/uploads/
+backups/
+
+# e2e / playwright
+prisma/e2e.db
+prisma/e2e.db-journal
+prisma/ci.db
+prisma/ci.db-journal
+test-results/
+playwright-report/
+blob-report/
+
 # logs & misc
 *.log
 .DS_Store

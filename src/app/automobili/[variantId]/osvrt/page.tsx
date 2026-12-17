@@ -30,7 +30,7 @@ export default async function AddReviewPage({
     <div className="min-h-screen">
       <SiteHeader />
 
-      <main className="mx-auto max-w-3xl px-5 pt-6 sm:px-8">
+      <main id="sadrzaj" className="mx-auto max-w-3xl px-5 pt-6 sm:px-8">
         <nav aria-label="Putanja" className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
           <Link href="/" className="transition-colors hover:text-ink">
             Početna

@@ -3,7 +3,7 @@ import { DAY_MS } from "./domain";
 import { parseDateInput } from "./forms";
 import { priceInputSchema, type PriceInput } from "./validation";
 
-/** Required CSV columns (header names are case-insensitive). */
+/** Required CSV columns (header names are case-insensitive when no explicit mapping is used). */
 export const PRICE_CSV_COLUMNS = [
   "variantId",
   "modelYear",
@@ -16,7 +16,16 @@ export const PRICE_CSV_COLUMNS = [
   "date",
 ] as const;
 
+/** Optional columns mapped automatically when present. */
+export const PRICE_CSV_OPTIONAL_COLUMNS = ["region"] as const;
+
 export const MAX_PRICE_CSV_ROWS = 500;
+export const MAX_PRICE_CSV_CHARS = 600_000;
+
+export type PriceCsvField = (typeof PRICE_CSV_COLUMNS)[number];
+
+/** target column -> source CSV header name (case-insensitive). */
+export type PriceCsvMapping = Partial<Record<PriceCsvField | "region", string>>;
 
 export type PriceCsvVariant = {
   id: string;
@@ -37,16 +46,79 @@ function parseCsvNumber(raw: string): number {
   return Number(trimmed);
 }
 
+function resolveMapping(
+  header: string[],
+  mapping: PriceCsvMapping | undefined,
+  table: string[][],
+): { cell: (row: string[], target: PriceCsvField | "region") => string; errors: string[]; headerLength: number } {
+  const errors: string[] = [];
+  const indexByTarget = new Map<string, number>();
+
+  const headerIndex = (sourceName: string): number => header.indexOf(sourceName.trim().toLowerCase());
+
+  if (mapping) {
+    for (const target of PRICE_CSV_COLUMNS) {
+      const sourceName = mapping[target];
+      if (!sourceName || sourceName.trim() === "") {
+        errors.push(`Kolona „${target}“ nije mapirana na kolonu iz CSV fajla.`);
+        continue;
+      }
+      const index = headerIndex(sourceName);
+      if (index === -1) {
+        errors.push(`Mapirana kolona „${sourceName}“ za „${target}“ ne postoji u zaglavlju CSV fajla.`);
+        continue;
+      }
+      indexByTarget.set(target, index);
+    }
+    if (mapping.region && mapping.region.trim() !== "") {
+      const index = headerIndex(mapping.region);
+      if (index === -1) {
+        errors.push(`Mapirana kolona „${mapping.region}“ za „region“ ne postoji u zaglavlju CSV fajla.`);
+      } else {
+        indexByTarget.set("region", index);
+      }
+    }
+  } else {
+    for (const target of PRICE_CSV_COLUMNS) {
+      const index = headerIndex(target);
+      if (index !== -1) indexByTarget.set(target, index);
+    }
+    const missing = PRICE_CSV_COLUMNS.filter((column) => !indexByTarget.has(column));
+    if (missing.length > 0) {
+      errors.push(`Nedostaju obavezne kolone: ${missing.join(", ")}.`);
+    }
+  }
+
+  if (!mapping) {
+    const regionIndex = headerIndex("region");
+    if (regionIndex !== -1) indexByTarget.set("region", regionIndex);
+  }
+
+  const headerLength = table[0]?.length ?? 0;
+  const cell = (row: string[], target: PriceCsvField | "region"): string => {
+    const index = indexByTarget.get(target);
+    return index === undefined ? "" : (row[index] ?? "");
+  };
+
+  return { cell, errors, headerLength };
+}
+
 /**
  * Parses and validates a CSV of price snapshots. All-or-nothing: if any row
  * has an error, rows is empty and errors lists every problem found.
  * Imported rows are real data: isDemo is always false and sourceUrl is required.
+ * An optional mapping lets the admin connect differently named CSV columns.
  */
 export function parsePriceCsv(
   text: string,
   variantsById: ReadonlyMap<string, PriceCsvVariant>,
   now: Date = new Date(),
+  mapping?: PriceCsvMapping,
 ): PriceCsvParseResult {
+  if (text.length > MAX_PRICE_CSV_CHARS) {
+    return { rows: [], errors: ["CSV fajl je prevelik (najviše 512 KB)."] };
+  }
+
   let table: string[][];
   try {
     table = parseCsv(text);
@@ -64,10 +136,10 @@ export function parsePriceCsv(
   const headerRow = table[0];
   if (!headerRow) return { rows: [], errors: ["CSV fajl je prazan."] };
 
-  const header = headerRow.map((cell) => cell.trim().toLowerCase());
-  const missing = PRICE_CSV_COLUMNS.filter((column) => !header.includes(column.toLowerCase()));
-  if (missing.length > 0) {
-    return { rows: [], errors: [`Nedostaju obavezne kolone: ${missing.join(", ")}.`] };
+  const header = headerRow.map((cellValue) => cellValue.trim().toLowerCase());
+  const { cell, errors: headerErrors, headerLength } = resolveMapping(header, mapping, table);
+  if (headerErrors.length > 0) {
+    return { rows: [], errors: headerErrors };
   }
 
   const dataRows = table.slice(1);
@@ -81,16 +153,6 @@ export function parsePriceCsv(
     };
   }
 
-  const columnIndex = new Map<string, number>();
-  header.forEach((name, index) => {
-    if (!columnIndex.has(name)) columnIndex.set(name, index);
-  });
-
-  const cell = (row: string[], column: string): string => {
-    const index = columnIndex.get(column.toLowerCase());
-    return index === undefined ? "" : (row[index] ?? "");
-  };
-
   const rows: PriceCsvRow[] = [];
   const errors: string[] = [];
 
@@ -98,16 +160,15 @@ export function parsePriceCsv(
     const line = index + 2; // header is line 1
     const prefix = `Red ${line}:`;
 
-    if (row.length !== header.length) {
-      errors.push(
-        `${prefix} očekivano je ${header.length} kolona, a pronađeno je ${row.length}.`,
-      );
+    if (row.length !== headerLength) {
+      errors.push(`${prefix} očekivano je ${headerLength} kolona, a pronađeno je ${row.length}.`);
       return;
     }
 
     const variantId = cell(row, "variantId").trim();
     const rawDate = cell(row, "date").trim();
     const dateValue = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? parseDateInput(rawDate) : rawDate;
+    const regionValue = cell(row, "region").trim();
 
     const parsed = priceInputSchema.safeParse({
       modelYear: parseCsvNumber(cell(row, "modelYear")),
@@ -117,6 +178,7 @@ export function parsePriceCsv(
       adsCount: parseCsvNumber(cell(row, "adsCount")),
       source: cell(row, "source").trim(),
       sourceUrl: cell(row, "sourceUrl").trim(),
+      ...(regionValue ? { region: regionValue } : {}),
       date: dateValue,
       isDemo: false,
     });
@@ -125,7 +187,6 @@ export function parsePriceCsv(
       const seenFields = new Set<string>();
       for (const issue of parsed.error.issues) {
         const fieldKey = issue.path.map(String).join(".") || "red";
-        // One message per field is enough (e.g. empty sourceUrl triggers both URL and source rules).
         if (seenFields.has(fieldKey)) continue;
         seenFields.add(fieldKey);
         const field = typeof issue.path[0] === "string" ? `${issue.path[0]}: ` : "";
