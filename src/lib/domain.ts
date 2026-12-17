@@ -19,8 +19,20 @@ export type Severity = (typeof SEVERITIES)[number];
 export const STYLES = ["best_buy", "sporty", "family", "city", "economical"] as const;
 export type Style = (typeof STYLES)[number];
 
+/** Rating keys collected in every owner review. Each rating is an integer from 1 to 5. */
+export const RATING_KEYS = [
+  "reliability",
+  "runningCosts",
+  "comfort",
+  "performance",
+  "partsAvailability",
+] as const;
+export type RatingKey = (typeof RATING_KEYS)[number];
+
 /** Under this many approved reviews, a car's owner rating is labelled "Malo podataka". */
 export const MIN_REVIEWS_FOR_RATING = 5;
 
 /** Price snapshots older than this many days are marked as outdated. */
 export const OUTDATED_PRICE_AFTER_DAYS = 30;
+
+export const DAY_MS = 86_400_000;

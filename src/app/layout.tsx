@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { CompareBar } from "@/components/compare/CompareBar";
 import "./globals.css";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
@@ -19,8 +22,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="sr-Latn">
-      <body>{children}</body>
+    <html lang="sr-Latn" data-scroll-behavior="smooth">
+      <body>
+        {children}
+        <CompareBar />
+      </body>
     </html>
   );
 }
