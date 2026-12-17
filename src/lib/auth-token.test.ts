@@ -15,6 +15,7 @@ import {
 
 const NOW = new Date("2026-12-17T12:00:00.000Z").getTime();
 const originalSecret = process.env.ADMIN_SESSION_SECRET;
+const originalPassword = process.env.ADMIN_PASSWORD;
 
 beforeAll(() => {
   process.env.ADMIN_SESSION_SECRET = "tajni-session-secret";
@@ -23,6 +24,8 @@ beforeAll(() => {
 afterAll(() => {
   if (originalSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
   else process.env.ADMIN_SESSION_SECRET = originalSecret;
+  if (originalPassword === undefined) delete process.env.ADMIN_PASSWORD;
+  else process.env.ADMIN_PASSWORD = originalPassword;
 });
 
 describe("lozinke (scrypt)", () => {
@@ -77,12 +80,15 @@ describe("sesija administratora", () => {
   });
 
   it("bez session secreta ne izdaje tokene", () => {
+    // Remove both the dedicated secret and the password fallback (CI sets env vars globally).
     delete process.env.ADMIN_SESSION_SECRET;
+    delete process.env.ADMIN_PASSWORD;
     try {
       expect(() => createSessionToken("user-1", 0, NOW)).toThrow();
       expect(verifySessionToken("user-1.0.9999999999.abc", NOW)).toBeNull();
     } finally {
       process.env.ADMIN_SESSION_SECRET = "tajni-session-secret";
+      if (originalPassword !== undefined) process.env.ADMIN_PASSWORD = originalPassword;
     }
   });
 });
