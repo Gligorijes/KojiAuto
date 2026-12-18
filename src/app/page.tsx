@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { after } from "next/server";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/form/styles";
+import { QuickSearchBar, type QuickSearchExample } from "@/components/QuickSearchBar";
 import { RankedCarCard } from "@/components/RankedCarCard";
 import { SaveSearchForm } from "@/components/SaveSearchForm";
 import { SearchFilters } from "@/components/SearchFilters";
@@ -8,14 +9,24 @@ import { ShareButton } from "@/components/ShareButton";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { prisma } from "@/lib/prisma";
+import { parseQuickSearch } from "@/lib/quick-search";
 import { queryFromFilters } from "@/lib/saved-searches";
 import { CAR_FORMS, plural } from "@/lib/format";
 import { styleDescriptions, styleLabels, scoreComponentLabels } from "@/lib/labels";
-import { collectAvailableYears, searchCars } from "@/lib/ranking";
+import { collectAvailableYears, searchCarsWithFallback } from "@/lib/ranking";
 import { SCORE_COMPONENTS, STYLE_WEIGHTS } from "@/lib/ranking-config";
 import { hasActiveHardFilters, parseSearchFilters, type RawSearchParams } from "@/lib/search-filters";
 import { STYLES } from "@/lib/domain";
 import { getCatalog } from "@/lib/cars";
+
+const QUICK_SEARCH_EXAMPLES: QuickSearchExample[] = [
+  { label: "Golf dizel do 12.000 €", query: "golf dizel do 12000" },
+  { label: "Porodični karavan od 2016.", query: "porodicni karavan od 2016" },
+  { label: "Gradski hibrid do 11.000 €", query: "gradski hibrid do 11000" },
+  { label: "Sportski do 20.000 €", query: "sportski do 20000" },
+  { label: "Ekonomičan auto do 8.000 €", query: "ekonomican auto do 8000" },
+  { label: "Automatski SUV do 18.000 €", query: "automatski SUV do 18000" },
+];
 
 function HeroStat({ value, label }: { value: number; label: string }) {
   return (
@@ -34,12 +45,26 @@ export default async function HomePage({
   searchParams: Promise<RawSearchParams>;
 }) {
   const rawParams = await searchParams;
+  const quickRawValue = Array.isArray(rawParams.q) ? rawParams.q[0] : rawParams.q;
+  const quickRaw = quickRawValue?.trim() ?? "";
+  const quickInfo = quickRaw !== "" ? parseQuickSearch(quickRaw) : null;
   const filters = parseSearchFilters(rawParams);
   const catalog = await getCatalog();
   const now = new Date();
-  const { results } = searchCars(catalog, filters, now);
+  const { results, fallbackUsed } = searchCarsWithFallback(catalog, filters, now);
   const availableYears = collectAvailableYears(catalog);
-  const query = queryFromFilters(filters);
+  // If the free-text part was dropped by the fallback, do not store it in saved-search links.
+  const actionFilters = fallbackUsed ? { ...filters, text: undefined } : filters;
+  const query = queryFromFilters(actionFilters);
+
+  const quickSuggestions = Array.from(
+    new Set(
+      catalog.flatMap((car) => [
+        `${car.make} ${car.model}`,
+        ...car.variants.map((variant) => `${car.make} ${car.model} ${variant.engine}`),
+      ]),
+    ),
+  ).slice(0, 80);
 
   // Privacy-friendly analytics: only filter values and result count, no IP, cookies or user ids.
   after(async () => {
@@ -109,6 +134,15 @@ export default async function HomePage({
         </section>
 
         <section className="mx-auto max-w-6xl px-5 pt-8 sm:px-8">
+          <QuickSearchBar
+            initialQuery={quickRaw}
+            recognized={quickInfo?.recognized}
+            suggestions={quickSuggestions}
+            examples={QUICK_SEARCH_EXAMPLES}
+          />
+        </section>
+
+        <section className="mx-auto max-w-6xl px-5 pt-5 sm:px-8">
           <div className="flex flex-col gap-3 rounded-2xl border border-[#e7c98f] bg-amber-soft/80 px-4 py-3.5 sm:flex-row sm:items-start sm:gap-4 sm:px-5">
             <span
               aria-hidden
@@ -159,6 +193,20 @@ export default async function HomePage({
               </Link>
             ) : null}
           </div>
+
+          {fallbackUsed && filters.text ? (
+            <div
+              role="status"
+              className="mt-5 rounded-2xl border border-[#e7c98f] bg-amber-soft/80 px-4 py-3.5 text-sm leading-6 text-ink/85"
+            >
+              <strong className="font-semibold text-ink">
+                Nema poklapanja za „{filters.text}“.
+              </strong>{" "}
+              Nismo pronašli vozilo sa tim pojmom u bazi, pa prikazujemo sve automobile koji
+              odgovaraju ostalim delovima upita (budžet, gorivo, godište, stil…). Probajte kraći
+              pojam — na primer deo naziva marke, modela ili motora.
+            </div>
+          ) : null}
 
           <div className="sticky top-16 z-20 -mx-5 mt-5 border-y border-line/70 bg-paper/95 px-5 py-2 backdrop-blur sm:-mx-8 sm:px-8 lg:hidden">
             <div className="flex items-center justify-between gap-3 text-xs">

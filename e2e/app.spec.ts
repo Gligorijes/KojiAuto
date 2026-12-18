@@ -24,7 +24,7 @@ test("početna: filteri, rangiranje, DEMO oznake i prazno stanje", async ({ page
 
   await page.getByRole("radio", { name: /Sportski/ }).check();
   await page.getByLabel("Maksimalni budžet (€)").fill("12000");
-  await page.getByLabel("Gorivo").selectOption("diesel");
+  await page.getByLabel("Gorivo", { exact: true }).selectOption("diesel");
   await page.getByRole("button", { name: /Prikaži rangiranu listu/ }).click();
 
   await expect(page).toHaveURL(/stil=sporty/);
@@ -42,6 +42,24 @@ test("početna: filteri, rangiranje, DEMO oznake i prazno stanje", async ({ page
 
   await page.goto("/?budzet=500&gorivo=electric");
   await expect(page.getByRole("heading", { name: "Nema rezultata za izabrane filtere" })).toBeVisible();
+
+  // Universal quick search: one free-form query fills the filters and finds the car.
+  await page.goto("/");
+  const quickInput = page.getByLabel("Ukucajte marku, model, gorivo, godište, budžet ili stil");
+  await quickInput.fill("golf dizel 2016 do 12000");
+  await page.getByRole("button", { name: "Nađi auto", exact: true }).click();
+  await expect(page).toHaveURL(/q=golf/);
+  await expect(page.getByText("Prepoznato iz upita:")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Pronašli smo 1 automobil/ })).toBeVisible();
+  await expect(page.locator("#rezultati article").first()).toContainText("Volkswagen Golf 1.6 TDI");
+  await expect(page.locator("#filter-budzet")).toHaveValue("12000");
+  await expect(page.locator("#filter-gorivo")).toHaveValue("diesel");
+
+  // Unrecognised text never blocks the buyer: parsed filters still produce results + a notice.
+  await page.goto("/?q=mercedes%20do%2010000");
+  await expect(page.getByText(/Nema poklapanja za „mercedes“/)).toBeVisible();
+  await expect(page.locator("#rezultati article").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Pronašli smo \d+ automobil/ })).toBeVisible();
 });
 
 test("detalj, kalkulator troškova, izveštaj i predlog ispravke", async ({ page }) => {

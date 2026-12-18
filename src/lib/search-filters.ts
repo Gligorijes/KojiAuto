@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BODIES, FUELS, GEARBOXES, STYLES, type Body, type Fuel, type Gearbox, type Style } from "./domain";
+import { parseQuickSearch } from "./quick-search";
 import type { SearchFilters } from "./ranking";
 
 /** URL query parameter names (Serbian Latin) used by the home page search form. */
@@ -66,6 +67,12 @@ export function parseYear(value: string | null | undefined): number | undefined 
  */
 export function parseSearchFilters(raw: RawSearchParams): SearchFilters {
   const pick = (key: string) => firstValue(raw[key]);
+
+  // Universal quick search (?q=...) is parsed first; explicit filter params below override it.
+  const quickRaw = pick("q");
+  const quick = quickRaw && quickRaw.trim() !== "" ? parseQuickSearch(quickRaw) : null;
+  const base: SearchFilters = quick ? { ...quick.filters } : { style: "best_buy" };
+
   const parsed = searchQuerySchema.safeParse({
     budzet: pick("budzet"),
     maxks: pick("maxks"),
@@ -76,9 +83,7 @@ export function parseSearchFilters(raw: RawSearchParams): SearchFilters {
     stil: pick("stil"),
   });
 
-  const data = parsed.success
-    ? parsed.data
-    : {};
+  const data = parsed.success ? parsed.data : {};
 
   const maxBudget = typeof data.budzet === "number" ? data.budzet : undefined;
   const maxHp = typeof data.maxks === "number" ? data.maxks : undefined;
@@ -86,16 +91,17 @@ export function parseSearchFilters(raw: RawSearchParams): SearchFilters {
   const gearbox = data.menjac as Gearbox | undefined;
   const body = data.karoserija as Body | undefined;
   const minYear = typeof data.od === "number" ? data.od : undefined;
-  const style = (data.stil as Style | undefined) ?? "best_buy";
+  const style = data.stil as Style | undefined;
 
   return {
+    ...base,
     ...(maxBudget !== undefined ? { maxBudget } : {}),
     ...(maxHp !== undefined ? { maxHp } : {}),
     ...(fuel !== undefined ? { fuel } : {}),
     ...(gearbox !== undefined ? { gearbox } : {}),
     ...(body !== undefined ? { body } : {}),
     ...(minYear !== undefined ? { minYear } : {}),
-    style,
+    ...(style !== undefined ? { style } : {}),
   };
 }
 
@@ -106,6 +112,7 @@ export function hasActiveHardFilters(filters: SearchFilters): boolean {
     filters.fuel !== undefined ||
     filters.gearbox !== undefined ||
     filters.body !== undefined ||
-    filters.minYear !== undefined
+    filters.minYear !== undefined ||
+    Boolean(filters.text)
   );
 }

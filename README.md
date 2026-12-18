@@ -69,8 +69,31 @@ npm run dev          # http://localhost:3000
 
 ### Search, filters and ranking
 
+#### Universal quick search (`?q=...`)
+
+At the top of the home page there is a single dark-green search bar: type anything, in any order, in Serbian Latin (diacritics optional). Examples:
+
+- `golf dizel 2016 do 12000`
+- `pezo 308 automatik 2017 do 15k`
+- `tražim auto za porodicu, karavan od 2016. godine`
+- `benzin do 150 ks`
+- `gradski hibrid do 11.000 €`
+- `sportski do 20k`
+- `oktavija` / `gof 7` (small typos are tolerated)
+
+How it works (`src/lib/quick-search.ts`, pure and unit-tested):
+
+- **Parsed into real filters**: budget (`do 12000`, `ispod 12.000 evra`, `12k`, `9,5k`, standalone amounts like `8500`), minimum year (`2016`, `od 2017`), max power (`do 150 ks`, `do 150ks`, `konja`), fuel (benzin/benzinac, dizel/dizelaš, hibrid, tng/lpg/plin, električni/struja/ev), gearbox (automatik/automatski, manuelni/manual), body (hečbek, sedan/limuzina, karavan/wagon, SUV/džip/terenac/krosover, monovolumen/MPV, kupe) and style (najbolji, sportski/brz, porodični, gradski, ekonomičan/štedljiv/jeftin). Serbian stop-words (`tražim`, `auto`, `za`, `do`, `godine`, …) are ignored.
+- **Leftover text** is matched against make, model, generation, engine and aliases: VW/folksvagen, pezo → Peugeot, reno → Renault, tojota, hajundai, bmw/bmv, dacija; oktavija → Octavia, klio → Clio, fokus → Focus, jaris → Yaris, tuson/tukson → Tucson, daster → Duster, trojka/„serija 3“ → BMW Serija 3; Roman numerals in generations become numbers so `golf 7` matches „VII (Mk7)“, and `1.6` also matches `16`. Matching allows 1–2 character typos (Levenshtein distance).
+- **Never a dead end**: if the leftover text matches no vehicle (e.g. `mercedes do 10000` or gibberish), the app retries with only the parsed filters, shows a clear notice („Nema poklapanja za …“) and still lists ranked results. If there are no parsed filters either, it falls back to all cars.
+- The quick form is a plain GET form (`/?q=...#rezultati`), so it works without JavaScript and in shared links; the filter panel below is pre-filled with the parsed values so the buyer can refine them further. `q` is combined with explicit URL params (explicit `budzet`, `gorivo`, `stil`, … override parsed ones). Recognised parts of the query are shown as chips under the bar, with one-click example queries and native autocomplete suggestions for makes/models/engines.
+- Saved searches include the leftover text (`q`) together with the parsed filters.
+
+#### Filter form
+
 Home page (`/`) GET form filters (URL query params in parentheses):
 
+- free-text quick query (`q`) — optional, parsed as described above
 - style (`stil`): `best_buy`, `sporty`, `family`, `city`, `economical` (default `best_buy`)
 - max budget in EUR (`budzet`), max power in hp (`maxks`)
 - fuel (`gorivo`): `petrol`, `diesel`, `hybrid`, `lpg`, `electric`
@@ -240,12 +263,12 @@ src/
   components/
     admin/ (AdminNav, LoginForm, CarModelForm, VariantForm, KnownIssueForm, PriceForm,
             CsvImportWizard, ProfileForms, AdminUserCreateForm)
-    compare/, form/, Home/Detail components (SearchFilters, RankedCarCard, SaveSearchForm,
+    compare/, form/, Home/Detail components (QuickSearchBar, SearchFilters, RankedCarCard, SaveSearchForm,
             ShareButton, OwnershipCalculator, PriceTrendChart, ReviewForm, HelpfulButton,
             ReportReviewForm, SpecCorrectionForm, PrintButton, Badges, SiteHeader/Footer, ...)
   lib/
     domain.ts, labels.ts, format.ts, validation.ts, ranking-config.ts, ranking.ts,
-    search-filters.ts, price-source.ts, external-price-api.ts, cars.ts, checklist.ts,
+    search-filters.ts, quick-search.ts, price-source.ts, external-price-api.ts, cars.ts, checklist.ts,
     spec-corrections.ts, saved-searches.ts, email.ts, audit.ts, auth-token.ts, auth.ts,
     permissions.ts, forms.ts, action-state.ts, use-reset-key.ts, csv.ts, price-csv.ts,
     compare-storage.ts, prisma.ts, *.test.ts
@@ -255,16 +278,16 @@ src/
 
 ```bash
 npm run typecheck
-npm test              # 73 unit tests in 9 files
+npm test              # 88 unit tests in 10 files
 npx playwright install chromium
 npm run test:e2e      # 6 serial E2E tests against isolated prisma/e2e.db on port 3100
 npm run build
 ```
 
-Unit tests cover filtering (hard filters, median budget, newest affordable year, latest snapshot), outdated boundary, all five ranking styles, weighted scores, Bayesian owner rating (few vs many reviews in every style), global value benchmark consistency, reasons/typical issues, URL filter parsing, Zod rules (including review extras, reports, corrections, admin users), DEMO dataset invariants, CSV parsing and mapping/all-or-nothing validation, scrypt password hashing, session token payload/expiry/tampering, TOTP RFC 6238 vector and clock window, spec-correction validation, checklist generation.
+Unit tests cover filtering (hard filters, median budget, newest affordable year, latest snapshot), outdated boundary, all five ranking styles, weighted scores, Bayesian owner rating (few vs many reviews in every style), global value benchmark consistency, reasons/typical issues, URL filter parsing, **universal quick search** (Serbian synonyms, budget/year/power parsing, aliases like pezo/oktavija/golf 7/16, typos, no-match fallback, `q` + explicit param precedence), Zod rules (including review extras, reports, corrections, admin users), DEMO dataset invariants, CSV parsing and mapping/all-or-nothing validation, scrypt password hashing, session token payload/expiry/tampering, TOTP RFC 6238 vector and clock window, spec-correction validation, checklist generation.
 
 Playwright E2E covers:
-1. Home filters + ranking + DEMO badges + date + empty state.
+1. Home filters + ranking + DEMO badges + date + empty state, plus quick search (`golf dizel 2016 do 12000` fills filters and finds the car) and unmatched-text fallback notice (`mercedes do 10000`).
 2. Detail page + ownership calculator + printable report/checklist + public spec-correction submission.
 3. Admin login, approving the correction, moderating a pending review, CSV wizard with custom column mapping and validation error, outbox/nalozi/revizija pages, profile and logout.
 4. TOTP 2FA: setup QR/secret, code verification, login rejected without code, login with code, disable with password.

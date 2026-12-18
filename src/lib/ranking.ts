@@ -22,6 +22,7 @@ import {
 } from "./format";
 import { fuelLabel, scoreComponentLabel } from "./labels";
 import type { PriceSnapshot } from "./price-source";
+import { matchesTextQuery } from "./quick-search";
 import { RANKING_PARAMS, SCORE_COMPONENTS, STYLE_WEIGHTS, type ScoreComponent } from "./ranking-config";
 
 /* -------------------------------------------------------------------------- */
@@ -108,6 +109,8 @@ export type SearchFilters = {
   body?: Body;
   minYear?: number;
   style: Style;
+  /** Leftover free-text terms from the quick search, matched against make/model/generation/engine. */
+  text?: string;
 };
 
 export type Candidate = {
@@ -172,6 +175,7 @@ export function buildCandidates(dataset: readonly CarSnapshot[], filters: Search
       if (filters.fuel !== undefined && variant.fuel !== filters.fuel) continue;
       if (filters.gearbox !== undefined && variant.gearbox !== filters.gearbox) continue;
       if (filters.body !== undefined && variant.body !== filters.body) continue;
+      if (filters.text && !matchesTextQuery(car, variant, filters.text)) continue;
 
       const eligiblePrices = [...latestPriceByYear(variant.prices).values()].filter(
         (price) =>
@@ -716,6 +720,8 @@ export type SearchOutcome = {
   style: Style;
   candidateCount: number;
   results: RankedCar[];
+  /** True when free-text vehicle terms matched nothing and were dropped to show parsed-filter results. */
+  fallbackUsed: boolean;
 };
 
 export function searchCars(
@@ -726,7 +732,28 @@ export function searchCars(
 ): SearchOutcome {
   const candidates = buildCandidates(dataset, filters);
   const results = rankCandidates(candidates, filters.style, now, valueBenchmarkIndex);
-  return { style: filters.style, candidateCount: candidates.length, results };
+  return { style: filters.style, candidateCount: candidates.length, results, fallbackUsed: false };
+}
+
+/**
+ * Runs searchCars and, when only the free-text vehicle terms eliminated every
+ * result, retries with the parsed filters (budget, fuel, year, style, …) so the
+ * buyer still sees relevant cars instead of an empty page.
+ */
+export function searchCarsWithFallback(
+  dataset: readonly CarSnapshot[],
+  filters: SearchFilters,
+  now: Date = new Date(),
+  valueBenchmarkIndex: number = buildValueBenchmark(dataset),
+): SearchOutcome {
+  const first = searchCars(dataset, filters, now, valueBenchmarkIndex);
+  if (first.results.length > 0 || !filters.text) return first;
+
+  const withoutText: SearchFilters = { ...filters };
+  delete withoutText.text;
+  const second = searchCars(dataset, withoutText, now, valueBenchmarkIndex);
+  if (second.results.length === 0) return first;
+  return { ...second, style: filters.style, fallbackUsed: true };
 }
 
 /**
