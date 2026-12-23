@@ -76,18 +76,19 @@ At the top of the home page there is a single dark-green search bar: type anythi
 - `golf dizel 2016 do 12000`
 - `pezo 308 automatik 2017 do 15k`
 - `tražim auto za porodicu, karavan od 2016. godine`
+- `auti 2000-2010 do 5000` / `od 2000 do 2010`
 - `benzin do 150 ks`
 - `gradski hibrid do 11.000 €`
 - `sportski do 20k`
-- `oktavija` / `gof 7` (small typos are tolerated)
+- `oktavija` / `gof 7` / `pasat b6` / `megan 2` / `korola 9` / `crv 2` (small typos are tolerated)
 
 How it works (`src/lib/quick-search.ts`, pure and unit-tested):
 
-- **Parsed into real filters**: budget (`do 12000`, `ispod 12.000 evra`, `12k`, `9,5k`, standalone amounts like `8500`), minimum year (`2016`, `od 2017`), max power (`do 150 ks`, `do 150ks`, `konja`), fuel (benzin/benzinac, dizel/dizelaš, hibrid, tng/lpg/plin, električni/struja/ev), gearbox (automatik/automatski, manuelni/manual), body (hečbek, sedan/limuzina, karavan/wagon, SUV/džip/terenac/krosover, monovolumen/MPV, kupe) and style (najbolji, sportski/brz, porodični, gradski, ekonomičan/štedljiv/jeftin). Serbian stop-words (`tražim`, `auto`, `za`, `do`, `godine`, …) are ignored.
-- **Leftover text** is matched against make, model, generation, engine and aliases: VW/folksvagen, pezo → Peugeot, reno → Renault, tojota, hajundai, bmw/bmv, dacija; oktavija → Octavia, klio → Clio, fokus → Focus, jaris → Yaris, tuson/tukson → Tucson, daster → Duster, trojka/„serija 3“ → BMW Serija 3; Roman numerals in generations become numbers so `golf 7` matches „VII (Mk7)“, and `1.6` also matches `16`. Matching allows 1–2 character typos (Levenshtein distance).
+- **Parsed into real filters**: budget (`do 12000`, `ispod 12.000 evra`, `12k`, `9,5k`, standalone amounts like `8500`), minimum year (`2016`, `od 2017`), maximum year (`do 2015`, except with a currency word such as `do 2015 evra`, which is a budget) and year ranges (`2000-2010`, `2000–2010`, `2000.-2010.`, `2000 do 2010`, `od 2000 do 2010`), max power (`do 150 ks`, `do 150ks`, `konja`), fuel (benzin/benzinac, dizel/dizelaš, hibrid, tng/lpg/plin, električni/struja/ev), gearbox (automatik/automatski, manuelni/manual), body (hečbek, sedan/limuzina, karavan/wagon, SUV/džip/terenac/krosover, monovolumen/MPV, kupe) and style (najbolji, sportski/brz, porodični, gradski, ekonomičan/štedljiv/jeftin). Serbian stop-words (`tražim`, `auto`, `auti`, `kola`, `za`, `do`, `godine`, …) are ignored.
+- **Leftover text** is matched against make, model, generation, engine and aliases: VW/folksvagen, pezo → Peugeot, reno → Renault, tojota, hajundai, bmw/bmv, dacija, sitroen; oktavija → Octavia, klio → Clio, fokus → Focus, jaris → Yaris, tuson/tukson → Tucson, daster → Duster, trojka/„serija 3“ → BMW Serija 3, pasat → Passat, megan → Megane, pikaso → Xsara Picasso, korsa → Corsa, vektra → Vectra, korola → Corolla, prijus → Prius, civik → Civic, crv → CR-V; Roman numerals in generations become numbers so `golf 7`, `golf 5`, `megan 2`, `korola 9` and `crv 2` match „VII (Mk7)“, „V (Mk5)“, „II“, „IX (E120)“ and „II“; and `1.6` also matches `16`. Matching allows 1–2 character typos (Levenshtein distance).
 - **Never a dead end**: if the leftover text matches no vehicle (e.g. `mercedes do 10000` or gibberish), the app retries with only the parsed filters, shows a clear notice („Nema poklapanja za …“) and still lists ranked results. If there are no parsed filters either, it falls back to all cars.
-- The quick form is a plain GET form (`/?q=...#rezultati`), so it works without JavaScript and in shared links; the filter panel below is pre-filled with the parsed values so the buyer can refine them further. `q` is combined with explicit URL params (explicit `budzet`, `gorivo`, `stil`, … override parsed ones). Recognised parts of the query are shown as chips under the bar, with one-click example queries and native autocomplete suggestions for makes/models/engines.
-- Saved searches include the leftover text (`q`) together with the parsed filters.
+- The quick form is a plain GET form (`/?q=...#rezultati`), so it works without JavaScript and in shared links; the filter panel below is pre-filled with the parsed values so the buyer can refine them further. `q` is combined with explicit URL params (explicit `budzet`, `gorivo`, `stil`, `od`, `dogodine`, … override parsed ones). Recognised parts of the query are shown as chips under the bar, with one-click example queries (including „Auti 2000–2010“ and „Auti 2000–2010 do 4.000 €“) and native autocomplete suggestions for makes/models/engines.
+- Saved searches include the leftover text (`q`) together with the parsed filters, including the year range.
 
 #### Filter form
 
@@ -100,8 +101,9 @@ Home page (`/`) GET form filters (URL query params in parentheses):
 - gearbox (`menjac`): `manual`, `automatic`
 - body (`karoserija`): `hatchback`, `sedan`, `wagon`, `suv`, `mpv`, `coupe`
 - minimum model year (`od`)
+- maximum model year (`dogodine`) — e.g. 2000–2010; active years stay visible in the select even when no price snapshot exists for the exact boundary year
 
-Hard filters are applied first. For each remaining variant, the app takes the latest price snapshot per model year, keeps years `>= od` whose **median** price is `<= budzet`, and selects the **newest** eligible model year. One candidate per variant is ranked. A sticky summary bar on mobile shows the result count/active style and links back to the filters.
+Hard filters are applied first. For each remaining variant, the app takes the latest price snapshot per model year, keeps years `od <= modelYear <= dogodine` whose **median** price is `<= budzet`, and selects the **newest** eligible model year. One candidate per variant is ranked. A sticky summary bar on mobile shows the result count/active style and links back to the filters.
 
 Ranking weights live in **one file**: `src/lib/ranking-config.ts`.
 
@@ -126,6 +128,10 @@ Component formulas (all parameters in `RANKING_PARAMS` in the same config file):
 - **Value for money**: benefit-per-euro relative to the **entire catalog** (`buildValueBenchmark`), not just the filtered result set. The best ratio in the catalog gets 100; scores are identical on the home list, detail page and compare page. Benefit = 20% model year (2010–2022 scale), 25% safety & equipment, 20% performance, 20% running costs, 15% reliability.
 
 Every ranked result has two pros, two cons (with the „Malo podataka“ caveat when relevant) and up to three typical known issues sorted by severity/repair cost. Prices older than 30 days are marked **„Zastarelo“** everywhere.
+
+### Car illustrations
+
+Every car gets an original, license-free inline SVG illustration next to its make/model name on the ranked result cards (thumbnail with the rank badge), the detail page header, the comparison summary cards, the printable inspection report and the admin vehicle list. The silhouette follows the body type (hatchback, sedan, wagon, SUV, MPV, coupe) and colours are picked deterministically from make + model. Illustrations are stylised drawings (`src/components/CarIllustration.tsx`), **not photos of the real vehicle**; no copyrighted photos are copied or hotlinked.
 
 ### Pages
 
@@ -218,7 +224,10 @@ docker compose exec app npx prisma db seed   # optional: load DEMO data (WIPES d
 - DEMO and real data do not mix in admin: edits to DEMO models/variants/issues keep the DEMO flag; DEMO variants cannot be deleted or extended; new cars/variants/issues/prices are real (`isDemo: false`). An approved spec correction on a DEMO variant updates the value and source/date but the variant keeps the DEMO badge (conservative labeling). User reviews on DEMO variants are real, unapproved, and never carry the DEMO badge.
 - `npm run db:seed` / `db:reset` destroy all data. Never run them against a database with real data you want to keep. Replace the DEMO database before launch.
 
-Seeded DEMO dataset: 10 models, 20 variants, 60 price snapshots, 30 known issues, 75 reviews (72 approved, 3 pending). Models: Volkswagen Golf VII, Škoda Octavia III, Renault Clio IV, Peugeot 308 II, Ford Focus III, Opel Astra K, Toyota Yaris III, Hyundai Tucson III, BMW Serija 3 F30, Dacia Duster I.
+Seeded DEMO dataset: **25 models, 49 variants, 147 price snapshots, 75 known issues, 241 reviews (238 approved, 3 pending)**.
+
+- **Modern (10 models, 20 variants):** Volkswagen Golf VII, Škoda Octavia III, Renault Clio IV, Peugeot 308 II, Ford Focus III, Opel Astra K, Toyota Yaris III, Hyundai Tucson III, BMW Serija 3 F30, Dacia Duster I.
+- **2000–2010 (15 models, 29 variants):** Volkswagen Golf V, Volkswagen Passat B6, Volkswagen Polo IV, Škoda Octavia II, Renault Megane II, Renault Clio II, Peugeot 307, Citroen Xsara Picasso, Ford Mondeo III, Opel Corsa C, Opel Vectra C, Toyota Corolla IX, Toyota Prius II, Honda Civic VIII, Honda CR-V II. Every specification, approximate price in EUR, known issue and review for this period is an invented **DEMO** example — the prices are not real market estimates.
 
 ## Data model (summary)
 
@@ -242,7 +251,7 @@ Zod schemas in `src/lib/validation.ts` enforce: non-DEMO CarModel/Variant/Price 
 
 ```text
 prisma/
-  schema.prisma, migrations/, demo-data.ts, seed.ts
+  schema.prisma, migrations/, demo-data.ts, demo-data-classic.ts, seed.ts
 prisma.config.ts
 e2e/app.spec.ts                  # Playwright E2E (home, detail/report/correction, admin flow)
 playwright.config.ts             # starts isolated E2E DB on port 3100
@@ -263,7 +272,7 @@ src/
   components/
     admin/ (AdminNav, LoginForm, CarModelForm, VariantForm, KnownIssueForm, PriceForm,
             CsvImportWizard, ProfileForms, AdminUserCreateForm)
-    compare/, form/, Home/Detail components (QuickSearchBar, SearchFilters, RankedCarCard, SaveSearchForm,
+    compare/, form/, Home/Detail components (QuickSearchBar, SearchFilters, RankedCarCard, CarIllustration, SaveSearchForm,
             ShareButton, OwnershipCalculator, PriceTrendChart, ReviewForm, HelpfulButton,
             ReportReviewForm, SpecCorrectionForm, PrintButton, Badges, SiteHeader/Footer, ...)
   lib/
@@ -278,16 +287,16 @@ src/
 
 ```bash
 npm run typecheck
-npm test              # 88 unit tests in 10 files
+npm test              # 95 unit tests in 10 files
 npx playwright install chromium
 npm run test:e2e      # 6 serial E2E tests against isolated prisma/e2e.db on port 3100
 npm run build
 ```
 
-Unit tests cover filtering (hard filters, median budget, newest affordable year, latest snapshot), outdated boundary, all five ranking styles, weighted scores, Bayesian owner rating (few vs many reviews in every style), global value benchmark consistency, reasons/typical issues, URL filter parsing, **universal quick search** (Serbian synonyms, budget/year/power parsing, aliases like pezo/oktavija/golf 7/16, typos, no-match fallback, `q` + explicit param precedence), Zod rules (including review extras, reports, corrections, admin users), DEMO dataset invariants, CSV parsing and mapping/all-or-nothing validation, scrypt password hashing, session token payload/expiry/tampering, TOTP RFC 6238 vector and clock window, spec-correction validation, checklist generation.
+Unit tests cover filtering (hard filters, median budget, newest affordable year, latest snapshot, `minYear`/`maxYear` ranges), outdated boundary, all five ranking styles, weighted scores, Bayesian owner rating (few vs many reviews in every style), global value benchmark consistency, reasons/typical issues, URL filter parsing (including `dogodine` and invalid values), **universal quick search** (Serbian synonyms, budget/year/power parsing, year ranges like `2000-2010` / `2000 do 2010`, `do 2015` as max year vs `do 2015 evra` as budget, aliases like pezo/oktavija/golf 5/golf 7/16/pasat/pikaso/korola/crv 2, typos, no-match fallback, `q` + explicit param precedence), Zod rules (including review extras, reports, corrections, admin users), DEMO dataset invariants (including the 15 models from 2000–2010), CSV parsing and mapping/all-or-nothing validation, scrypt password hashing, session token payload/expiry/tampering, TOTP RFC 6238 vector and clock window, spec-correction validation, checklist generation.
 
 Playwright E2E covers:
-1. Home filters + ranking + DEMO badges + date + empty state, plus quick search (`golf dizel 2016 do 12000` fills filters and finds the car) and unmatched-text fallback notice (`mercedes do 10000`).
+1. Home filters + ranking + DEMO badges + date + illustration + empty state, plus quick search (`golf dizel 2016 do 12000` fills filters and finds the car), year-range quick search (`2000-2010` prefills both year selects, returns 29 models and shows an illustration) and unmatched-text fallback notice (`mercedes do 10000`).
 2. Detail page + ownership calculator + printable report/checklist + public spec-correction submission.
 3. Admin login, approving the correction, moderating a pending review, CSV wizard with custom column mapping and validation error, outbox/nalozi/revizija pages, profile and logout.
 4. TOTP 2FA: setup QR/secret, code verification, login rejected without code, login with code, disable with password.
@@ -318,4 +327,5 @@ The schema uses portable Prisma types (`String`, `Int`, `Float`, `Boolean`, `Dat
 - External price API connector is generic by design: only point `PRICE_API_URL` at a source that explicitly permits automated access. No scraping is implemented.
 - 2FA is TOTP without printable recovery codes; another admin can reset a user's 2FA from `/admin/nalozi`. Keep at least two active admin accounts for recovery.
 - Ownership cost calculator values are user-entered estimates, not official prices. `value for money` and other heuristic scores are relative/transparent and configurable in `ranking-config.ts`.
+- Car images are original stylised SVG illustrations generated from body type + make/model, not photos of the real vehicles. DEMO specifications and approximate prices for the 2000–2010 period are invented examples and must not be used as real market information.
 - SQLite is the default local/demo database; PostgreSQL migration steps above are documented and not executed against a live Postgres instance in this repo. `Dockerfile`/`docker-compose.yml` are provided for SQLite + volume deployment; build them in an environment with a running Docker daemon (the Docker daemon was not running in the development environment, so the image build was not executed there).

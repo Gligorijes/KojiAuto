@@ -19,8 +19,9 @@ let reviewVariantHref = "";
 test("početna: filteri, rangiranje, DEMO oznake i prazno stanje", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Nađi pravi polovni auto.");
-  await expect(page.getByRole("heading", { name: /Pronašli smo 20 automobila/ })).toBeVisible();
-  await expect(page.locator("#rezultati article")).toHaveCount(20);
+  await expect(page.getByRole("heading", { name: /Pronašli smo 49 automobila/ })).toBeVisible();
+  await expect(page.locator("#rezultati article")).toHaveCount(49);
+  await expect(page.locator("#rezultati article").first().locator('svg[role="img"]')).toBeVisible();
 
   await page.getByRole("radio", { name: /Sportski/ }).check();
   await page.getByLabel("Maksimalni budžet (€)").fill("12000");
@@ -30,8 +31,8 @@ test("početna: filteri, rangiranje, DEMO oznake i prazno stanje", async ({ page
   await expect(page).toHaveURL(/stil=sporty/);
   await expect(page).toHaveURL(/budzet=12000/);
   await expect(page).toHaveURL(/gorivo=diesel/);
-  await expect(page.getByRole("heading", { name: /Pronašli smo 7 automobila/ })).toBeVisible();
-  await expect(page.locator("#rezultati article")).toHaveCount(7);
+  await expect(page.getByRole("heading", { name: /Pronašli smo 21 automobil/ })).toBeVisible();
+  await expect(page.locator("#rezultati article")).toHaveCount(21);
 
   const firstCard = page.locator("#rezultati article").first();
   await expect(firstCard).toContainText("DEMO");
@@ -54,6 +55,18 @@ test("početna: filteri, rangiranje, DEMO oznake i prazno stanje", async ({ page
   await expect(page.locator("#rezultati article").first()).toContainText("Volkswagen Golf 1.6 TDI");
   await expect(page.locator("#filter-budzet")).toHaveValue("12000");
   await expect(page.locator("#filter-gorivo")).toHaveValue("diesel");
+
+  // Year-range quick search: both year selects are prefilled and only 2000-2010 DEMO models match.
+  await page.goto("/?q=2000-2010");
+  await expect(page.getByText("Prepoznato iz upita:")).toBeVisible();
+  await expect(page.getByText("2000–2010.").first()).toBeVisible();
+  await expect(page.locator("#filter-od")).toHaveValue("2000");
+  await expect(page.locator("#filter-do-godine")).toHaveValue("2010");
+  await expect(page.getByRole("heading", { name: /Pronašli smo 29 automobila/ })).toBeVisible();
+  await expect(page.locator("#rezultati article")).toHaveCount(29);
+  const classicCard = page.locator("#rezultati article").first();
+  await expect(classicCard.locator('svg[role="img"]')).toBeVisible();
+  await expect(classicCard.getByRole("heading", { level: 3 })).toBeVisible();
 
   // Unrecognised text never blocks the buyer: parsed filters still produce results + a notice.
   await page.goto("/?q=mercedes%20do%2010000");
@@ -204,7 +217,7 @@ test("2FA: uključivanje, prijava sa kodom i isključivanje", async ({ page }) =
 
 test("sačuvana pretraga: potvrda, upravljanje i probno obaveštenje u outbox-u", async ({ page }) => {
   await page.goto("/?budzet=12000&gorivo=diesel&stil=best_buy#rezultati");
-  await expect(page.getByRole("heading", { name: /Pronašli smo 7 automobila/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Pronašli smo 21 automobil/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Sačuvaj pretragu i primi obaveštenja" }).click();
   await page.getByLabel("Email za obaveštenja").fill("kupac@example.com");

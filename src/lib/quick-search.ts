@@ -59,6 +59,8 @@ const STOPWORDS = new Set([
   "godista",
   "godina",
   "godine",
+  "auti",
+  "kola",
   "vise",
   "manje",
   "ne",
@@ -114,6 +116,7 @@ const MAKE_ALIASES: Record<string, string[]> = {
   hyundai: ["hajundai"],
   bmw: ["bmv"],
   dacia: ["dacija", "datsia"],
+  citroen: ["sitroen"],
 };
 
 const MODEL_ALIASES: Record<string, string[]> = {
@@ -125,6 +128,15 @@ const MODEL_ALIASES: Record<string, string[]> = {
   tucson: ["tuson", "tukson"],
   "serija 3": ["trojka", "3"],
   duster: ["daster"],
+  passat: ["pasat"],
+  megane: ["megan"],
+  "xsara picasso": ["pikaso"],
+  corsa: ["korsa"],
+  vectra: ["vektra"],
+  corolla: ["korola"],
+  prius: ["prijus"],
+  civic: ["civik"],
+  "cr-v": ["crv"],
 };
 
 const ROMAN_NUMBERS: Record<string, string> = {
@@ -146,6 +158,7 @@ export function normalizeText(input: string): string {
   return input
     .toLowerCase()
     .replace(/đ/g, "dj")
+    .replace(/[–—]/g, "-")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9.,\s-]/g, " ")
@@ -176,6 +189,18 @@ function parseAmount(token: string): number | null {
     return Number.isFinite(value) ? value : null;
   }
   return null;
+}
+
+/** Parses compact year ranges like "2000-2010" or "2000.-2010." (first year must not exceed the second). */
+function parseYearRange(token: string): [number, number] | null {
+  const match = /^(\d{4})\.?-(\d{4})\.?$/.exec(token);
+  if (!match) return null;
+  const from = match[1] ?? "";
+  const to = match[2] ?? "";
+  if (!looksLikeYear(from) || !looksLikeYear(to)) return null;
+  const fromYear = Number(from);
+  const toYear = Number(to);
+  return fromYear <= toYear ? [fromYear, toYear] : null;
 }
 
 function parsePower(token: string): number | null {
@@ -266,11 +291,19 @@ export function parseQuickSearch(input: string): QuickSearchResult {
   let body: Body | undefined;
   let style: Style | undefined;
   let minYear: number | undefined;
+  let maxYear: number | undefined;
   const textTokens: string[] = [];
 
   for (let i = 0; i < tokens.length; i += 1) {
     const token = cleanToken(tokens[i] ?? "");
     if (!token) continue;
+
+    const yearRange = parseYearRange(token);
+    if (yearRange) {
+      minYear = Math.max(minYear ?? 0, yearRange[0]);
+      maxYear = Math.min(maxYear ?? Number.POSITIVE_INFINITY, yearRange[1]);
+      continue;
+    }
 
     if (looksLikeYear(token)) {
       const year = Number(token);
@@ -296,6 +329,11 @@ export function parseQuickSearch(input: string): QuickSearchResult {
       }
 
       const amount = parseAmount(next);
+      if (looksLikeYear(next) && !["evra", "eura", "eur", "dinara", "din"].includes(afterNext)) {
+        maxYear = Math.min(maxYear ?? Number.POSITIVE_INFINITY, Number(next));
+        i += 1;
+        continue;
+      }
       if (amount !== null && amount >= 500) {
         maxBudget = Math.min(maxBudget ?? Number.POSITIVE_INFINITY, Math.round(amount));
         i += 1;
@@ -352,6 +390,7 @@ export function parseQuickSearch(input: string): QuickSearchResult {
     ...(gearbox !== undefined ? { gearbox } : {}),
     ...(body !== undefined ? { body } : {}),
     ...(minYear !== undefined ? { minYear } : {}),
+    ...(maxYear !== undefined ? { maxYear } : {}),
     ...(text !== undefined ? { text } : {}),
   };
 
@@ -360,7 +399,13 @@ export function parseQuickSearch(input: string): QuickSearchResult {
   if (fuel) recognized.push(fuelLabel(fuel));
   if (gearbox) recognized.push(gearboxLabel(gearbox));
   if (body) recognized.push(bodyLabel(body));
-  if (minYear !== undefined) recognized.push(`od ${minYear}.`);
+  if (minYear !== undefined && maxYear !== undefined) {
+    recognized.push(`${minYear}–${maxYear}.`);
+  } else if (minYear !== undefined) {
+    recognized.push(`od ${minYear}.`);
+  } else if (maxYear !== undefined) {
+    recognized.push(`do ${maxYear}.`);
+  }
   if (maxHp !== undefined) recognized.push(`do ${maxHp} ks`);
   if (maxBudget !== undefined) recognized.push(`do ${formatEur(maxBudget)}`);
   if (style) recognized.push(styleLabel(style));

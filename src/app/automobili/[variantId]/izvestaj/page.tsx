@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DemoBadge, PriceFreshness } from "@/components/Badges";
+import { CarIllustration } from "@/components/CarIllustration";
 import { secondaryButtonClass } from "@/components/form/styles";
 import { PrintButton } from "@/components/PrintButton";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -105,28 +106,40 @@ export default async function InspectionReportPage({
 
         <article className="rounded-[28px] border border-line bg-surface p-6 shadow-[0_20px_50px_-45px_rgba(19,37,30,0.5)] sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
           <header className="border-b border-line/80 pb-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-moss">
-                KojiAuto · Izveštaj za pregled polovnjaka
-              </p>
-              {isDemo ? <DemoBadge /> : null}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-moss">
+                    KojiAuto · Izveštaj za pregled polovnjaka
+                  </p>
+                  {isDemo ? <DemoBadge /> : null}
+                </div>
+                <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">
+                  {car.make} {car.model}{" "}
+                  <span className="font-normal text-muted">{variant.engine}</span>
+                </h1>
+                <p className="mt-2 text-sm leading-6 text-muted">
+                  {car.generation} · Proizvodnja {car.productionFrom}–{car.productionTo}. ·{" "}
+                  {fuelLabel(variant.fuel)} · {variant.hp} ks · {gearboxLabel(variant.gearbox)} ·{" "}
+                  {bodyLabel(variant.body)} · {formatConsumption(variant.consumptionL100km, variant.fuel)} · ★{" "}
+                  {variant.safetyRating}/5
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Izveštaj sačinjen {formatDate(now)}.{" "}
+                  {isDemo
+                    ? "Svi podaci u ovom izveštaju su DEMO (izmišljeni primeri) — ne koristite ih kao stvarne informacije pri kupovini."
+                    : "Podaci su informativni; pre kupovine obavezno proverite vozilo uživo i dokumentaciju."}
+                </p>
+              </div>
+              <div className="aspect-[2/1] w-40 shrink-0 overflow-hidden rounded-2xl border border-line bg-paper print:w-48">
+                <CarIllustration
+                  make={car.make}
+                  model={car.model}
+                  body={variant.body}
+                  className="block h-full w-full"
+                />
+              </div>
             </div>
-            <h1 className="mt-3 font-display text-3xl font-bold leading-tight tracking-tight text-ink sm:text-4xl">
-              {car.make} {car.model}{" "}
-              <span className="font-normal text-muted">{variant.engine}</span>
-            </h1>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              {car.generation} · Proizvodnja {car.productionFrom}–{car.productionTo}. ·{" "}
-              {fuelLabel(variant.fuel)} · {variant.hp} ks · {gearboxLabel(variant.gearbox)} ·{" "}
-              {bodyLabel(variant.body)} · {formatConsumption(variant.consumptionL100km, variant.fuel)} · ★{" "}
-              {variant.safetyRating}/5
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              Izveštaj sačinjen {formatDate(now)}.{" "}
-              {isDemo
-                ? "Svi podaci u ovom izveštaju su DEMO (izmišljeni primeri) — ne koristite ih kao stvarne informacije pri kupovini."
-                : "Podaci su informativni; pre kupovine obavezno proverite vozilo uživo i dokumentaciju."}
-            </p>
           </header>
 
           <section className="mt-5 grid gap-4 sm:grid-cols-3">

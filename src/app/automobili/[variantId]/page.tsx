@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { DemoBadge, PriceFreshness } from "@/components/Badges";
+import { CarIllustration } from "@/components/CarIllustration";
 import { CompareToggle } from "@/components/compare/CompareToggle";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/form/styles";
 import { HelpfulButton } from "@/components/HelpfulButton";
@@ -193,6 +194,14 @@ export default async function CarDetailPage({
 
         <div className="mt-5 flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
+            <div className="mb-4 aspect-[2/1] w-full max-w-md overflow-hidden rounded-[24px] border border-line bg-paper">
+              <CarIllustration
+                make={car.make}
+                model={car.model}
+                body={variant.body}
+                className="block h-full w-full"
+              />
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-moss">
                 {car.generation} · Proizvodnja {car.productionFrom}–{car.productionTo}.

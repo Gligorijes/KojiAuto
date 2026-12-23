@@ -42,7 +42,7 @@ export function QuickSearchBar({
           defaultValue={initialQuery}
           autoComplete="off"
           enterKeyHint="search"
-          placeholder="npr. golf dizel 2016 do 12000, karavan automatik, hibrid za grad…"
+          placeholder="npr. golf dizel 2016 do 12000, auti 2000-2010 do 5000, karavan automatik…"
           className="min-w-0 flex-1 rounded-2xl border border-white/15 bg-white px-4 py-3.5 text-[15px] text-ink outline-none placeholder:text-muted/70 focus:border-white focus:ring-2 focus:ring-white/40"
         />
         <datalist id="quick-search-suggestions">
@@ -87,9 +87,9 @@ export function QuickSearchBar({
       </div>
 
       <p className="mt-3 text-[11px] leading-5 text-white/55">
-        Marka, model, motor, gorivo, menjač, karoserija, godište, budžet i stil — sve u jednoj
-        liniji, bilo kojim redom. Ako nešto ne prepoznamo ili nema poklapanja, pokazaćemo rezultate
-        za ono što smo razumeli umesto prazne strane.
+        Marka, model, motor, gorivo, menjač, karoserija, godište ili raspon godišta (npr.
+        2000-2010), budžet i stil — sve u jednoj liniji, bilo kojim redom. Ako nešto ne prepoznamo
+        ili nema poklapanja, pokazaćemo rezultate za ono što smo razumeli umesto prazne strane.
       </p>
     </section>
   );

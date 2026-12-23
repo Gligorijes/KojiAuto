@@ -11,6 +11,7 @@ export const FILTER_PARAM_KEYS = {
   gearbox: "menjac",
   body: "karoserija",
   minYear: "od",
+  maxYear: "dogodine",
   style: "stil",
 } as const;
 
@@ -41,6 +42,7 @@ const searchQuerySchema = z.object({
   [FILTER_PARAM_KEYS.gearbox]: optionalEnum(GEARBOXES),
   [FILTER_PARAM_KEYS.body]: optionalEnum(BODIES),
   [FILTER_PARAM_KEYS.minYear]: optionalInteger(1950, MAX_YEAR),
+  [FILTER_PARAM_KEYS.maxYear]: optionalInteger(1950, MAX_YEAR),
   [FILTER_PARAM_KEYS.style]: z.preprocess(emptyToUndefined, z.enum(STYLES).optional().catch(undefined)),
 });
 
@@ -80,6 +82,7 @@ export function parseSearchFilters(raw: RawSearchParams): SearchFilters {
     menjac: pick("menjac"),
     karoserija: pick("karoserija"),
     od: pick("od"),
+    dogodine: pick("dogodine"),
     stil: pick("stil"),
   });
 
@@ -91,6 +94,7 @@ export function parseSearchFilters(raw: RawSearchParams): SearchFilters {
   const gearbox = data.menjac as Gearbox | undefined;
   const body = data.karoserija as Body | undefined;
   const minYear = typeof data.od === "number" ? data.od : undefined;
+  const maxYear = typeof data.dogodine === "number" ? data.dogodine : undefined;
   const style = data.stil as Style | undefined;
 
   return {
@@ -101,6 +105,7 @@ export function parseSearchFilters(raw: RawSearchParams): SearchFilters {
     ...(gearbox !== undefined ? { gearbox } : {}),
     ...(body !== undefined ? { body } : {}),
     ...(minYear !== undefined ? { minYear } : {}),
+    ...(maxYear !== undefined ? { maxYear } : {}),
     ...(style !== undefined ? { style } : {}),
   };
 }
@@ -113,6 +118,7 @@ export function hasActiveHardFilters(filters: SearchFilters): boolean {
     filters.gearbox !== undefined ||
     filters.body !== undefined ||
     filters.minYear !== undefined ||
+    filters.maxYear !== undefined ||
     Boolean(filters.text)
   );
 }

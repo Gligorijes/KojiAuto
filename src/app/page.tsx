@@ -20,6 +20,8 @@ import { STYLES } from "@/lib/domain";
 import { getCatalog } from "@/lib/cars";
 
 const QUICK_SEARCH_EXAMPLES: QuickSearchExample[] = [
+  { label: "Auti 2000–2010 do 4.000 €", query: "2000-2010 do 4000" },
+  { label: "Auti 2000–2010", query: "2000-2010" },
   { label: "Golf dizel do 12.000 €", query: "golf dizel do 12000" },
   { label: "Porodični karavan od 2016.", query: "porodicni karavan od 2016" },
   { label: "Gradski hibrid do 11.000 €", query: "gradski hibrid do 11000" },

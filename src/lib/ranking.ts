@@ -108,6 +108,7 @@ export type SearchFilters = {
   gearbox?: Gearbox;
   body?: Body;
   minYear?: number;
+  maxYear?: number;
   style: Style;
   /** Leftover free-text terms from the quick search, matched against make/model/generation/engine. */
   text?: string;
@@ -180,6 +181,7 @@ export function buildCandidates(dataset: readonly CarSnapshot[], filters: Search
       const eligiblePrices = [...latestPriceByYear(variant.prices).values()].filter(
         (price) =>
           (filters.minYear === undefined || price.modelYear >= filters.minYear) &&
+          (filters.maxYear === undefined || price.modelYear <= filters.maxYear) &&
           (filters.maxBudget === undefined || price.medianEur <= filters.maxBudget),
       );
 

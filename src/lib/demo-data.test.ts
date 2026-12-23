@@ -14,14 +14,53 @@ const reviews = variants.flatMap(({ variant }) => variant.reviews);
 const issues = prepared.flatMap((car) => car.issues);
 
 describe("DEMO podaci", () => {
-  it("sadrži 10 modela, 20 varijanti, 60 cena, 30 problema i 75 osvrta", () => {
-    expect(prepared).toHaveLength(10);
-    expect(variants).toHaveLength(20);
-    expect(prices).toHaveLength(60);
-    expect(issues).toHaveLength(30);
-    expect(reviews).toHaveLength(75);
-    expect(reviews.filter((review) => review.approved)).toHaveLength(72);
+  it("sadrži 25 modela, 49 varijanti, 147 cena, 75 problema i 241 osvrt", () => {
+    expect(prepared).toHaveLength(25);
+    expect(variants).toHaveLength(49);
+    expect(prices).toHaveLength(147);
+    expect(issues).toHaveLength(75);
+    expect(reviews).toHaveLength(241);
+    expect(reviews.filter((review) => review.approved)).toHaveLength(238);
     expect(reviews.filter((review) => !review.approved)).toHaveLength(3);
+  });
+
+  it("uključuje 15 DEMO modela iz perioda 2000–2010 sa specifikacijama, cenama, kvarovima i osvrtima", () => {
+    const classic = prepared.filter(
+      (car) => car.data.productionFrom >= 2000 && car.data.productionTo <= 2010,
+    );
+    expect(classic).toHaveLength(15);
+    expect(classic.map((car) => `${car.data.make} ${car.data.model}`)).toEqual(
+      expect.arrayContaining([
+        "Volkswagen Golf",
+        "Volkswagen Passat",
+        "Volkswagen Polo",
+        "Škoda Octavia",
+        "Renault Megane",
+        "Renault Clio",
+        "Peugeot 307",
+        "Citroen Xsara Picasso",
+        "Ford Mondeo",
+        "Opel Corsa",
+        "Opel Vectra",
+        "Toyota Corolla",
+        "Toyota Prius",
+        "Honda Civic",
+        "Honda CR-V",
+      ]),
+    );
+
+    for (const car of classic) {
+      expect(car.data.isDemo).toBe(true);
+      expect(car.variants.length).toBeGreaterThanOrEqual(1);
+      expect(car.issues.length).toBeGreaterThanOrEqual(3);
+      for (const variant of car.variants) {
+        expect(variant.prices.length).toBeGreaterThanOrEqual(3);
+        expect(variant.prices.every((price) => price.modelYear >= 2001 && price.modelYear <= 2010)).toBe(true);
+        expect(variant.reviews.length).toBeGreaterThan(0);
+        expect(variant.data.equipment.split(";").length).toBeGreaterThanOrEqual(4);
+        expect(variant.data.isDemo).toBe(true);
+      }
+    }
   });
 
   it("ima jedinstvene ključeve modela i varijanti", () => {

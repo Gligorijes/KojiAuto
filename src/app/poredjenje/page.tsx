@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { DemoBadge, PriceFreshness } from "@/components/Badges";
+import { CarIllustration } from "@/components/CarIllustration";
 import { CompareEmptyRedirect } from "@/components/compare/CompareEmptyRedirect";
 import { CompareRemoveButton } from "@/components/compare/CompareRemoveButton";
 import { ScoreChips } from "@/components/RankedCarCard";
@@ -491,6 +492,14 @@ export default async function ComparePage({
                 key={`${item.variantId}:${item.modelYear}`}
                 className="flex flex-col gap-4 rounded-[28px] border border-line bg-surface p-5 shadow-[0_20px_50px_-45px_rgba(19,37,30,0.5)]"
               >
+                <div className="aspect-[2/1] w-full overflow-hidden rounded-2xl border border-line bg-paper">
+                  <CarIllustration
+                    make={car.make}
+                    model={car.model}
+                    body={variant.body}
+                    className="block h-full w-full"
+                  />
+                </div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">

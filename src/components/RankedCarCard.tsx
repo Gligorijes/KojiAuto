@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { primaryButtonClass } from "@/components/form/styles";
 import { DemoBadge, OutdatedBadge } from "@/components/Badges";
+import { CarIllustration } from "@/components/CarIllustration";
 import { CompareToggle } from "@/components/compare/CompareToggle";
 import { RatingStars } from "@/components/RatingStars";
 import type { Style } from "@/lib/domain";
@@ -51,11 +52,21 @@ export function RankedCarCard({ result, style }: { result: RankedCar; style: Sty
       <div className="p-5 sm:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 items-start gap-3.5 sm:gap-4">
-            <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-2xl bg-forest text-white">
-              <span className="text-[8px] font-semibold uppercase tracking-[0.12em] text-white/60">
-                Mesto
+            <div className="relative shrink-0 overflow-hidden rounded-2xl border border-line bg-paper">
+              <CarIllustration
+                make={car.make}
+                model={car.model}
+                body={variant.body}
+                className="block h-16 w-28 sm:h-[72px] sm:w-36"
+              />
+              <span className="absolute left-1.5 top-1.5 inline-flex flex-col items-center justify-center rounded-xl bg-forest/95 px-2 py-1 text-white shadow-sm">
+                <span className="text-[7px] font-semibold uppercase leading-none tracking-[0.1em] text-white/65">
+                  Mesto
+                </span>
+                <span className="mt-0.5 font-display text-base font-bold leading-none">
+                  #{result.rank}
+                </span>
               </span>
-              <span className="font-display text-xl font-bold leading-none">#{result.rank}</span>
             </div>
 
             <div className="min-w-0">

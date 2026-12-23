@@ -12,11 +12,11 @@ import { parseSearchFilters } from "./search-filters";
 const NOW = new Date("2026-12-17T12:00:00.000Z");
 
 let seq = 0;
-function price(variantId: string, medianEur: number): PriceSnapshot {
+function price(variantId: string, medianEur: number, modelYear = 2018): PriceSnapshot {
   return {
     id: `p-${++seq}`,
     variantId,
-    modelYear: 2018,
+    modelYear,
     minEur: Math.round(medianEur * 0.9),
     medianEur,
     maxEur: Math.round(medianEur * 1.1),
@@ -86,6 +86,25 @@ const bmw = car("BMW", "Serija 3", "F30", [
 ]);
 const dataset = [golf, peugeot, octavia, bmw];
 
+const passat = car("Volkswagen", "Passat", "B6", [variant("passat-tdi", "2.0 TDI")]);
+const megane = car("Renault", "Megane", "II", [
+  variant("megane-dci", "1.5 dCi", { hp: 85 }),
+]);
+const picasso = car("Citroen", "Xsara Picasso", "I", [
+  variant("picasso-hdi", "1.6 HDi", { hp: 92 }),
+]);
+const mondeo = car("Ford", "Mondeo", "III", [variant("mondeo-tdci", "2.0 TDCi")]);
+const corsa = car("Opel", "Corsa", "C", [variant("corsa-cdti", "1.3 CDTi", { hp: 70 })]);
+const vectra = car("Opel", "Vectra", "C", [variant("vectra-cdti", "1.9 CDTi", { hp: 120 })]);
+const corolla = car("Toyota", "Corolla", "IX (E120)", [
+  variant("corolla-vvti", "1.4 VVT-i", { hp: 97 }),
+]);
+const prius = car("Toyota", "Prius", "II (XW20)", [
+  variant("prius-hybrid", "1.5 Hybrid", { fuel: "hybrid", hp: 112, gearbox: "automatic" }),
+]);
+const civic = car("Honda", "Civic", "VIII (FK)", [variant("civic-ivtec", "1.8 i-VTEC", { hp: 140 })]);
+const crv = car("Honda", "CR-V", "II", [variant("crv-ictdi", "2.2 i-CTDi", { hp: 140, body: "suv" })]);
+
 describe("brza pretraga — parser upita", () => {
   it("prepoznaje model, gorivo, godište i budžet", () => {
     const result = parseQuickSearch("golf dizel 2016 do 12000");
@@ -130,8 +149,41 @@ describe("brza pretraga — parser upita", () => {
   it("podržava zapetu/tačku u iznosu, 'evra', '12k' i pojedinačan veliki broj kao budžet", () => {
     expect(parseQuickSearch("do 12.000 evra").filters.maxBudget).toBe(12000);
     expect(parseQuickSearch("auto 9,5k").filters.maxBudget).toBe(9500);
-    expect(parseQuickSearch("do 2015").filters.maxBudget).toBe(2015);
+    expect(parseQuickSearch("do 12000").filters.maxBudget).toBe(12000);
     expect(parseQuickSearch("8500").filters.maxBudget).toBe(8500);
+    expect(parseQuickSearch("do 2015 evra").filters.maxBudget).toBe(2015);
+  });
+
+  it("prepoznaje 'do 2015' kao godište, a ne kao budžet", () => {
+    const result = parseQuickSearch("do 2015");
+    expect(result.filters).toMatchObject({ maxYear: 2015 });
+    expect(result.filters.maxBudget).toBeUndefined();
+    expect(result.filters.minYear).toBeUndefined();
+    expect(result.recognized).toContain("do 2015.");
+  });
+
+  it("prepoznaje raspon godišta: 2000-2010, 2000–2010, 2000 do 2010 i od 2000 do 2010", () => {
+    for (const query of ["2000-2010", "2000–2010", "2000.-2010.", "2000 do 2010", "od 2000 do 2010"]) {
+      const result = parseQuickSearch(query);
+      expect(result.filters, query).toMatchObject({ minYear: 2000, maxYear: 2010 });
+      expect(result.filters.text, query).toBeUndefined();
+      expect(result.filters.maxBudget, query).toBeUndefined();
+      expect(result.recognized, query).toContain("2000–2010.");
+    }
+
+    const withFilters = parseQuickSearch("dizel karavan 2000-2010 do 5000");
+    expect(withFilters.filters).toMatchObject({
+      fuel: "diesel",
+      body: "wagon",
+      minYear: 2000,
+      maxYear: 2010,
+      maxBudget: 5000,
+    });
+    expect(withFilters.filters.text).toBeUndefined();
+
+    const classicWords = parseQuickSearch("polovni auti 2000 do 2010");
+    expect(classicWords.filters).toMatchObject({ minYear: 2000, maxYear: 2010 });
+    expect(classicWords.filters.text).toBeUndefined();
   });
 
   it("prepoznaje sinonime za gorivo, menjač, karoseriju i stil", () => {
@@ -182,6 +234,19 @@ describe("brza pretraga — uparivanje vozila (aliases, tipfeleri, inženjering)
   it("ne prepoznaje nepostojeće marke i pogrešan model", () => {
     expect(matchesTextQuery(golf, golfTdi, "mercedes")).toBe(false);
     expect(matchesTextQuery(golf, golfTdi, "golf 99")).toBe(false);
+  });
+
+  it("prepoznaje modele iz perioda 2000–2010 i njihove alias-e", () => {
+    expect(matchesTextQuery(passat, passat.variants[0]!, "pasat b6")).toBe(true);
+    expect(matchesTextQuery(megane, megane.variants[0]!, "megan 2")).toBe(true);
+    expect(matchesTextQuery(picasso, picasso.variants[0]!, "sitroen pikaso")).toBe(true);
+    expect(matchesTextQuery(mondeo, mondeo.variants[0]!, "ford mondeo 2.0 tdci")).toBe(true);
+    expect(matchesTextQuery(corsa, corsa.variants[0]!, "opel korsa")).toBe(true);
+    expect(matchesTextQuery(vectra, vectra.variants[0]!, "opel vektra c")).toBe(true);
+    expect(matchesTextQuery(corolla, corolla.variants[0]!, "tojota korola 9")).toBe(true);
+    expect(matchesTextQuery(prius, prius.variants[0]!, "prijus hibrid")).toBe(true);
+    expect(matchesTextQuery(civic, civic.variants[0]!, "honda civik 8")).toBe(true);
+    expect(matchesTextQuery(crv, crv.variants[0]!, "honda crv 2")).toBe(true);
   });
 });
 
@@ -250,5 +315,25 @@ describe("brza pretraga — filteri, fallback i URL", () => {
     const outcome = searchCarsWithFallback(dataset, filters, NOW);
     expect(outcome.results.map((result) => result.variant.id)).toEqual(["p308"]);
     expect(outcome.fallbackUsed).toBe(false);
+  });
+
+  it("godišnji raspon iz upita i URL-a filtrira kandidate na izabrane godine", () => {
+    const oldTimer = variant("oldtimer", "1.6", {
+      prices: [price("oldtimer", 3500, 2004), price("oldtimer", 5200, 2008)],
+    });
+    const newer = variant("newer", "1.6", { prices: [price("newer", 9000, 2016)] });
+    const rangeDataset = [car("Test", "Model", "I", [oldTimer, newer])];
+
+    const parsed = parseSearchFilters({ q: "auti 2000-2010 do 4500" });
+    expect(parsed).toMatchObject({ minYear: 2000, maxYear: 2010, maxBudget: 4500 });
+    const outcome = searchCarsWithFallback(rangeDataset, parsed, NOW);
+    expect(outcome.results.map((result) => result.variant.id)).toEqual(["oldtimer"]);
+    expect(outcome.results[0]?.selectedYear).toBe(2004);
+
+    const explicit = parseSearchFilters({ q: "auti 2000-2010", dogodine: "2006" });
+    expect(explicit).toMatchObject({ minYear: 2000, maxYear: 2006 });
+    const onlyOld = searchCarsWithFallback(rangeDataset, explicit, NOW);
+    expect(onlyOld.results.map((result) => result.variant.id)).toEqual(["oldtimer"]);
+    expect(onlyOld.results[0]?.selectedYear).toBe(2004);
   });
 });

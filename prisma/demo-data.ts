@@ -1,3 +1,4 @@
+import { classicDemoCars } from "./demo-data-classic";
 import {
   carModelInputSchema,
   knownIssueInputSchema,
@@ -1269,7 +1270,9 @@ export type PreparedDemoCar = {
 export function prepareDemoData(options: { now?: Date } = {}): PreparedDemoCar[] {
   let variantIndex = 0;
 
-  return demoCars.map((car) => {
+  const allDemoCars = [...demoCars, ...classicDemoCars];
+
+  return allDemoCars.map((car) => {
     const { key: carKey, variants: variantSeeds, issues: issueSeeds, ...carFields } = car;
 
     const model = carModelInputSchema.parse({

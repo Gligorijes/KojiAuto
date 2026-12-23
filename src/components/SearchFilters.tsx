@@ -17,6 +17,17 @@ export function SearchFilters({
   filters: Filters;
   availableYears: number[];
 }) {
+  // Keep an active year visible even when no price snapshot exists for exactly that year
+  // (e.g. "od 2000" quick query while the oldest catalog price is for 2001).
+  const minYearChoices =
+    filters.minYear !== undefined && !availableYears.includes(filters.minYear)
+      ? [...availableYears, filters.minYear].sort((a, b) => b - a)
+      : availableYears;
+  const maxYearChoices =
+    filters.maxYear !== undefined && !availableYears.includes(filters.maxYear)
+      ? [...availableYears, filters.maxYear].sort((a, b) => b - a)
+      : availableYears;
+
   return (
     <form
       method="get"
@@ -63,7 +74,7 @@ export function SearchFilters({
         </div>
       </fieldset>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <div>
           <label htmlFor="filter-budzet" className={labelClass}>
             Maksimalni budžet (€)
@@ -166,7 +177,26 @@ export function SearchFilters({
             className={inputClass}
           >
             <option value="">Bilo koje</option>
-            {availableYears.map((year) => (
+            {minYearChoices.map((year) => (
+              <option key={year} value={year}>
+                {year}.
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="filter-do-godine" className={labelClass}>
+            Godište do
+          </label>
+          <select
+            id="filter-do-godine"
+            name={FILTER_PARAM_KEYS.maxYear}
+            defaultValue={filters.maxYear !== undefined ? String(filters.maxYear) : ""}
+            className={inputClass}
+          >
+            <option value="">Bilo koje</option>
+            {maxYearChoices.map((year) => (
               <option key={year} value={year}>
                 {year}.
               </option>

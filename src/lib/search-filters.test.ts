@@ -67,6 +67,18 @@ describe("parsiranje filtera iz URL-a", () => {
     expect(filters.style).toBe("family");
   });
 
+  it("parsira gornju granicu godišta (dogodine) i ignoriše neispravne vrednosti", () => {
+    expect(parseSearchFilters({ od: "2000", dogodine: "2010" })).toEqual({
+      minYear: 2000,
+      maxYear: 2010,
+      style: "best_buy",
+    });
+    expect(hasActiveHardFilters(parseSearchFilters({ dogodine: "2010" }))).toBe(true);
+    expect(parseSearchFilters({ dogodine: "1800" }).maxYear).toBeUndefined();
+    expect(parseSearchFilters({ dogodine: "nepoznato" }).maxYear).toBeUndefined();
+    expect(parseSearchFilters({ dogodine: "" }).maxYear).toBeUndefined();
+  });
+
   it("parseStyle i parseYear bezbedno vraćaju podrazumevane vrednosti", () => {
     expect(parseStyle("economical")).toBe("economical");
     expect(parseStyle("xxx")).toBe("best_buy");

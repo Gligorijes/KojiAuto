@@ -26,6 +26,7 @@ export function queryFromFilters(filters: SearchFilters): string {
   if (filters.gearbox !== undefined) params.set(FILTER_PARAM_KEYS.gearbox, filters.gearbox);
   if (filters.body !== undefined) params.set(FILTER_PARAM_KEYS.body, filters.body);
   if (filters.minYear !== undefined) params.set(FILTER_PARAM_KEYS.minYear, String(filters.minYear));
+  if (filters.maxYear !== undefined) params.set(FILTER_PARAM_KEYS.maxYear, String(filters.maxYear));
   if (filters.text) params.set("q", filters.text);
   return params.toString();
 }
@@ -47,7 +48,13 @@ export function describeFilters(filters: SearchFilters): string {
   if (filters.fuel) parts.push(fuelLabels[filters.fuel]);
   if (filters.gearbox) parts.push(gearboxLabels[filters.gearbox]);
   if (filters.body) parts.push(bodyLabels[filters.body]);
-  if (filters.minYear !== undefined) parts.push(`Godište od ${filters.minYear}.`);
+  if (filters.minYear !== undefined && filters.maxYear !== undefined) {
+    parts.push(`Godište ${filters.minYear}–${filters.maxYear}.`);
+  } else if (filters.minYear !== undefined) {
+    parts.push(`Godište od ${filters.minYear}.`);
+  } else if (filters.maxYear !== undefined) {
+    parts.push(`Godište do ${filters.maxYear}.`);
+  }
   if (filters.text) parts.push(`tekst: „${filters.text}“`);
   return parts.join(" · ");
 }

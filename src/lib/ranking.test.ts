@@ -217,6 +217,36 @@ describe("hard filteri i budžet", () => {
     expect(candidates.find((c) => c.variant.id === "eco")?.price.modelYear).toBe(2018);
   });
 
+  it("poštuje maxYear i raspon godina (od–do)", () => {
+    const capped = buildCandidates(dataset, { style: "best_buy", maxYear: 2016 });
+    expect(capped.map((c) => c.variant.id).sort()).toEqual(["eco", "petrol-suv"]);
+    expect(capped.find((c) => c.variant.id === "eco")?.price.modelYear).toBe(2016);
+    expect(capped.find((c) => c.variant.id === "petrol-suv")?.price.modelYear).toBe(2015);
+
+    expect(
+      buildCandidates(dataset, { style: "best_buy", maxYear: 2014 }).map((c) => c.variant.id),
+    ).toEqual(["eco"]);
+    expect(
+      buildCandidates(dataset, { style: "best_buy", maxYear: 2014 })[0]?.price.modelYear,
+    ).toBe(2014);
+
+    expect(
+      buildCandidates(dataset, { style: "best_buy", minYear: 2015, maxYear: 2016 })
+        .map((c) => c.variant.id)
+        .sort(),
+    ).toEqual(["eco", "petrol-suv"]);
+    expect(
+      buildCandidates(dataset, { style: "best_buy", maxBudget: 12000, maxYear: 2016 }).map(
+        (c) => c.variant.id,
+      ),
+    ).toEqual(["eco"]);
+    expect(
+      buildCandidates(dataset, { style: "best_buy", minYear: 2018, maxYear: 2018 })
+        .map((c) => c.variant.id)
+        .sort(),
+    ).toEqual(["eco", "petrol-suv"]);
+  });
+
   it("gleda medijanu, a ne min ili max cenu za godište", () => {
     const cheapMinExpensiveMedian = makeVariant("median-test", {
       prices: [

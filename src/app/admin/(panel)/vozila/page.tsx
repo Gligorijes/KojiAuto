@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DemoBadge } from "@/components/Badges";
+import { CarIllustration } from "@/components/CarIllustration";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/form/styles";
 import { ISSUE_FORMS, REVIEW_FORMS, plural } from "@/lib/format";
 import { requirePermission } from "@/lib/auth";
@@ -16,7 +17,9 @@ export default async function AdminCarsPage() {
   const cars = await prisma.carModel.findMany({
     include: {
       _count: { select: { variants: true, knownIssues: true } },
-      variants: { select: { _count: { select: { prices: true, reviews: true } } } },
+      variants: {
+        select: { body: true, _count: { select: { prices: true, reviews: true } } },
+      },
     },
   });
 
@@ -63,27 +66,37 @@ export default async function AdminCarsPage() {
               key={car.id}
               className="flex flex-col gap-4 rounded-[24px] border border-line bg-surface p-5 lg:flex-row lg:items-center lg:justify-between"
             >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-xl font-bold leading-tight text-ink">
-                    {car.make} {car.model}{" "}
-                    <span className="font-normal text-muted">{car.generation}</span>
-                  </h2>
-                  {car.isDemo ? (
-                    <DemoBadge />
-                  ) : (
-                    <span className="rounded-full bg-mint px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-forest ring-1 ring-[#b7d6c6]">
-                      Stvarni podaci
-                    </span>
-                  )}
+              <div className="flex min-w-0 items-start gap-4">
+                <div className="aspect-[2/1] w-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-paper sm:w-28">
+                  <CarIllustration
+                    make={car.make}
+                    model={car.model}
+                    body={car.variants[0]?.body ?? "hatchback"}
+                    className="block h-full w-full"
+                  />
                 </div>
-                <p className="mt-1 text-xs text-muted">
-                  Proizvodnja {car.productionFrom}–{car.productionTo}. ·{" "}
-                  {plural(car._count.variants, { one: "varijanta", few: "varijante", many: "varijanti" })}{" "}
-                  · {plural(priceCount, { one: "cena", few: "cene", many: "cena" })} ·{" "}
-                  {plural(reviewCount, REVIEW_FORMS)} ·{" "}
-                  {plural(car._count.knownIssues, ISSUE_FORMS)}
-                </p>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-xl font-bold leading-tight text-ink">
+                      {car.make} {car.model}{" "}
+                      <span className="font-normal text-muted">{car.generation}</span>
+                    </h2>
+                    {car.isDemo ? (
+                      <DemoBadge />
+                    ) : (
+                      <span className="rounded-full bg-mint px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-forest ring-1 ring-[#b7d6c6]">
+                        Stvarni podaci
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    Proizvodnja {car.productionFrom}–{car.productionTo}. ·{" "}
+                    {plural(car._count.variants, { one: "varijanta", few: "varijante", many: "varijanti" })}{" "}
+                    · {plural(priceCount, { one: "cena", few: "cene", many: "cena" })} ·{" "}
+                    {plural(reviewCount, REVIEW_FORMS)} ·{" "}
+                    {plural(car._count.knownIssues, ISSUE_FORMS)}
+                  </p>
+                </div>
               </div>
               <Link
                 href={`/admin/vozila/${car.id}`}

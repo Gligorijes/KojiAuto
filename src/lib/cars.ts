@@ -5,7 +5,7 @@ import { prisma } from "./prisma";
 import type { CarSnapshot, IssueSnapshot, ReviewSnapshot, VariantSnapshot } from "./ranking";
 
 /**
- * Loads the whole catalog (10 DEMO models in the current database) with prices
+ * Loads the whole catalog (all DEMO models in the current database) with prices
  * served through the PriceSource interface and ONLY approved reviews attached.
  * React cache() deduplicates the query between generateMetadata and the page
  * within the same request.
